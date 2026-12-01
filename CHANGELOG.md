@@ -8,6 +8,8 @@ explicitly. [UPGRADE.md](UPGRADE.md) covers the steps an upgrade needs.
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-01
+
 ### Fixed
 
 - **Connecting a client while signed out shows the Statamic login.** In OAuth
@@ -1330,7 +1332,8 @@ Initial release.
   and working-copy files on disk as orphans — the Control Panel behaves the
   same way.
 
-[Unreleased]: https://github.com/danielgnh/statamic-mcp/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/danielgnh/statamic-mcp/compare/v1.3.2...HEAD
+[1.3.2]: https://github.com/danielgnh/statamic-mcp/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/danielgnh/statamic-mcp/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/danielgnh/statamic-mcp/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/danielgnh/statamic-mcp/compare/v1.1.0...v1.2.0
