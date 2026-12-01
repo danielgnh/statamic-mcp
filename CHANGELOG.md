@@ -19,6 +19,9 @@ explicitly. [UPGRADE.md](UPGRADE.md) covers the steps an upgrade needs.
   sign-in, back to the consent screen. A site with its own `login` route or
   its own guest redirect keeps it, and a request that asks for JSON still gets
   a 401.
+- **The Dutch Connections label matches Statamic.** Statamic 6.44.1 translates
+  "Connections" as "Koppelingen". The add-on's "Verbindingen" replaced that
+  wording across the Control Panel, so it now uses "Koppelingen" too.
 
 ## [1.3.1] - 2026-11-26
 
