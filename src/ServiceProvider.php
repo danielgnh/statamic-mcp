@@ -19,7 +19,11 @@ use Danielgnh\StatamicMcp\OAuth\PassportBearerGuard;
 use Danielgnh\StatamicMcp\OAuth\PassportKeys;
 use Danielgnh\StatamicMcp\Support\McpRoute;
 use Error;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Translation\HasLocalePreference;
+use Illuminate\Foundation\Exceptions\Handler;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
@@ -31,13 +35,16 @@ use Laravel\Mcp\Facades\Mcp;
 use Laravel\Mcp\Server as McpServer;
 use Laravel\Mcp\Server\Middleware\ReorderJsonAccept;
 use Laravel\Passport\Contracts\AuthorizationViewResponse;
+use Laravel\Passport\Exceptions\AuthenticationException as PassportAuthenticationException;
 use Laravel\Passport\Passport;
 use League\OAuth2\Server\AuthorizationServer;
 use League\OAuth2\Server\ResourceServer;
+use ReflectionMethod;
 use RuntimeException;
 use Statamic\Events\UserDeleted;
 use Statamic\Facades\Permission;
 use Statamic\Providers\AddonServiceProvider;
+use Symfony\Component\Routing\Exception\RouteNotFoundException;
 
 class ServiceProvider extends AddonServiceProvider
 {
@@ -134,7 +141,36 @@ class ServiceProvider extends AddonServiceProvider
             if (! app()->bound(AuthorizationViewResponse::class)) {
                 Passport::authorizationView(fn (array $parameters) => $this->consentView($parameters));
             }
+
+            $this->callAfterResolving(ExceptionHandler::class, function (ExceptionHandler $handler) {
+                if ($handler instanceof Handler && ! $this->redirectsGuestsItself($handler)) {
+                    $handler->renderable(fn (PassportAuthenticationException $e, Request $request) => $this->controlPanelLogin($e, $request));
+                }
+            });
         }
+    }
+
+    protected function redirectsGuestsItself(Handler $handler): bool
+    {
+        return (new ReflectionMethod($handler, 'unauthenticated'))->class !== Handler::class;
+    }
+
+    protected function controlPanelLogin(PassportAuthenticationException $e, Request $request): ?RedirectResponse
+    {
+        $login = cp_route('login');
+
+        if ($login === null || $request->expectsJson() || ! $request->routeIs('passport.authorizations.authorize')) {
+            return null;
+        }
+
+        try {
+            if ($e->redirectTo($request)) {
+                return null;
+            }
+        } catch (RouteNotFoundException) {
+        }
+
+        return redirect()->guest($login);
     }
 
     /**

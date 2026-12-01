@@ -8,6 +8,18 @@ explicitly. [UPGRADE.md](UPGRADE.md) covers the steps an upgrade needs.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Connecting a client while signed out shows the Statamic login.** In OAuth
+  mode, an editor who was not signed in to the Control Panel and connected a
+  client such as a claude.ai connector got a 500 on `/oauth/authorize`
+  (`Route [login] not defined.`), because Laravel sends guests to a `login`
+  route that Statamic sites don't have. The authorize page now sends them to
+  the Control Panel login and, after a password, passkey or two-factor
+  sign-in, back to the consent screen. A site with its own `login` route or
+  its own guest redirect keeps it, and a request that asks for JSON still gets
+  a 401.
+
 ## [1.3.1] - 2026-11-26
 
 ### Fixed
