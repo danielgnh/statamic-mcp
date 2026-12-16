@@ -93,9 +93,10 @@ class Sets
      * Where the sets nested inside these sets that carry this id are: each
      * route is the ids and field handles from one of these sets down to the
      * set itself, the path a patch takes to reach it. A set without an id,
-     * and a Group, whose patch replaces it whole, cannot be passed through:
-     * the routes below them are not reachable, but still count, so that an
-     * id is never taken as unique by mistake.
+     * a Group, whose patch replaces it whole, and data the blueprint no
+     * longer describes cannot be passed through: the routes below them are
+     * not reachable, but still count, so that an id is never taken as unique
+     * by mistake.
      *
      * @param  array<int, mixed>  $sets
      * @return list<array{steps: list<string>, reachable: bool}>
@@ -160,6 +161,47 @@ class Sets
 
             foreach (self::nestedRoutes($child, $children, $id) as $route) {
                 $routes[] = ['steps' => [(string) $handle, ...$route['steps']], 'reachable' => $route['reachable']];
+            }
+        }
+
+        foreach ($values as $handle => $value) {
+            if (is_array($value) && ! $fields->has((string) $handle)) {
+                foreach (self::strayRoutes($value, $id) as $steps) {
+                    $routes[] = ['steps' => [(string) $handle, ...$steps], 'reachable' => false];
+                }
+            }
+        }
+
+        return $routes;
+    }
+
+    /**
+     * Where the sets that carry this id are in data no field describes: a
+     * set whose type or field the blueprint has since dropped.
+     *
+     * @param  array<array-key, mixed>  $data
+     * @return list<list<string>>
+     */
+    private static function strayRoutes(array $data, string $id): array
+    {
+        $routes = [];
+
+        foreach ($data as $key => $node) {
+            if (! is_array($node)) {
+                continue;
+            }
+
+            $bardSet = ($node['type'] ?? null) === 'set' && is_array($node['attrs'] ?? null);
+            $nodeId = $bardSet ? ($node['attrs']['id'] ?? null) : ($node[self::idHandle()] ?? null);
+            $inner = $bardSet ? ($node['attrs']['values'] ?? null) : $node;
+            $step = is_scalar($nodeId) ? (string) $nodeId : (string) $key;
+
+            if ($step === $id && is_scalar($nodeId)) {
+                $routes[] = [$id];
+            }
+
+            foreach (is_array($inner) ? self::strayRoutes($inner, $id) : [] as $steps) {
+                $routes[] = [$step, ...$steps];
             }
         }
 

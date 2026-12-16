@@ -372,3 +372,29 @@ it('keeps the shape error for an object of text sent to a bard field with sets',
     updateDeep($entry, ['intro' => ['text' => 'Hello']])
         ->assertHasErrors(['intro must be a list of ProseMirror nodes, an HTML string, or an object keyed by set id']);
 });
+
+it('counts a nested set in data the blueprint no longer describes, so a shared id is never taken as unique', function () {
+    Fixtures::site();
+    $blocks = deepBlocks();
+    $blocks[0]['old_body'] = [bardSet('img00002', 'image', ['alt' => 'Old'])];
+    $blocks[] = ['id' => 'old00001', 'type' => 'legacy', 'enabled' => true, 'items' => [
+        ['id' => 'text0003', 'type' => 'text', 'heading' => 'Old'],
+    ]];
+    $entry = makeDeepPage(['blocks' => $blocks]);
+
+    updateDeep($entry, ['blocks' => ['img00002' => ['alt' => 'x']]])
+        ->assertHasErrors(["id 'img00002' is shared by 2 sets nested in blocks: blocks.text0001.old_body.img00002, blocks.cols0001.sections.text0002.body.img00002 — their paths do not tell them apart, so send the whole blocks"]);
+
+    updateDeep($entry, ['blocks' => ['text0003' => ['heading' => 'x']]])
+        ->assertHasErrors(["id 'text0003' is shared by 2 sets nested in blocks: blocks.cols0001.sections.text0003, blocks.old00001.items.text0003 — their paths do not tell them apart, so send the whole blocks"]);
+
+    expect(storedDeep($entry, 'blocks.1.sections.1.heading'))->toBe('Sell');
+});
+
+it('keeps the shape error for a document part sent to a bard field with sets', function () {
+    Fixtures::site();
+    $entry = makeDeepPage();
+
+    updateDeep($entry, ['intro' => ['content' => [paragraph('Hello')]]])
+        ->assertHasErrors(['intro must be a list of ProseMirror nodes, an HTML string, or an object keyed by set id']);
+});

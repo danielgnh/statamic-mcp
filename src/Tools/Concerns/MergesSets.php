@@ -254,7 +254,7 @@ trait MergesSets
                 continue;
             }
 
-            if (! isset($byId[$id]) && $patch !== null && ! is_array($patch)) {
+            if (! isset($byId[$id]) && $patch !== null && (! is_array($patch) || array_is_list($patch) && $patch !== [])) {
                 throw new ToolException("{$path} must be a list of ProseMirror nodes, an HTML string, or an object keyed by set id");
             }
 
