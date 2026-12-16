@@ -23,6 +23,13 @@ explicitly. [UPGRADE.md](UPGRADE.md) covers the steps an upgrade needs.
   `sets` in its preview, each with its `id`, `type`, and `enabled` when it is
   off, so a set can be changed without fetching the text.
 
+### Fixed
+
+- **An empty object no longer clears a Bard field with sets.** `{"body": {}}`
+  sent to `entries_update`, `terms_update` or `globals_update` used to save an
+  empty document. It is now refused, as it is for a Replicator; `null` clears
+  the field.
+
 ## [1.3.2] - 2026-12-01
 
 ### Fixed
