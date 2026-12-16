@@ -270,20 +270,17 @@ it('keeps the shape error for an object of text sent to a bard field with sets',
         ->assertHasErrors(['intro must be a list of ProseMirror nodes, an HTML string, or an object keyed by set id']);
 });
 
-it('keeps the shape error for a document part sent to a bard field with sets', function () {
+it('keeps the shape error for a document part or a whole document object sent to a bard field with sets', function () {
     Fixtures::site();
     $entry = makeDeepPage();
 
     updateDeep($entry, ['intro' => ['content' => [paragraph('Hello')]]])
         ->assertHasErrors(['intro must be a list of ProseMirror nodes, an HTML string, or an object keyed by set id']);
-});
-
-it('leaves a prosemirror document object to the shape check instead of reading its keys as set ids', function () {
-    Fixtures::site();
-    $entry = makeDeepPage();
 
     updateDeep($entry, ['intro' => ['type' => 'doc', 'content' => [paragraph('Whole.')]]])
-        ->assertHasErrors(['intro must be a list of ProseMirror nodes, or an HTML string']);
+        ->assertHasErrors(['intro must be a list of ProseMirror nodes, an HTML string, or an object keyed by set id']);
+
+    expect(storedDeep($entry, 'intro.0'))->toBe(paragraph('Hello.'));
 });
 
 it('refuses an empty object sent to a bard field with sets instead of clearing its text', function () {
@@ -319,4 +316,36 @@ it('lists the sets of a long bard field only in the raw format, whose ids an upd
 
     expect($intro['truncated'] ?? null)->toBeTrue()
         ->and($intro)->not->toHaveKey('sets');
+});
+
+it('refuses a bard set patch on a field stored as html, whose sets have no ids', function () {
+    Fixtures::site();
+    $entry = makeDeepPage(['intro' => '<p>Hello.</p>']);
+
+    updateDeep($entry, ['intro' => ['call0001' => ['text' => 'x']]])
+        ->assertHasErrors(['intro is stored as HTML, so its sets have no ids — send the whole intro']);
+
+    expect(storedDeep($entry, 'intro'))->toBe('<p>Hello.</p>');
+});
+
+it('names a bard set by its id when it refuses a key in it, by id or in a whole document', function () {
+    Fixtures::site();
+    $entry = makeDeepPage();
+
+    updateDeep($entry, ['intro' => [paragraph('Hello.'), bardSet('call0001', 'callout', ['txt' => 'x'])]])
+        ->assertHasErrors(['unknown field txt in intro.call0001 — valid handles: text']);
+
+    updateDeep($entry, ['blocks' => ['text0001' => ['body' => ['img00001' => ['altt' => 'x']]]]])
+        ->assertHasErrors(['unknown field altt in blocks.text0001.body.img00001 — valid handles: alt']);
+
+    updateDeep($entry, ['intro' => [paragraph('Hello.'), ['type' => 'set', 'attrs' => ['values' => ['type' => 'callout', 'txt' => 'x']]]]])
+        ->assertHasErrors(['unknown field txt in intro.1.attrs.values']);
+});
+
+it('tells how to merge into a set of a long bard field in its preview note', function () {
+    Fixtures::site();
+    $entry = makeDeepPage(['intro' => [paragraph(str_repeat('Words and more words. ', 40)), bardSet('call0001', 'callout', ['text' => 'Open today'])]]);
+
+    expect(deepGetPayload(['id' => $entry->id()])['data']['intro']['note'])
+        ->toBe('NOT writable — the update tool merges into one set with {"intro": {"<id>": {...}}}, the ids under sets; fetch the whole field with entries_get fields: ["intro"] to change its text');
 });

@@ -6,7 +6,6 @@ use Danielgnh\StatamicMcp\Support\Sets;
 use Danielgnh\StatamicMcp\Support\TextEdit;
 use Danielgnh\StatamicMcp\Tools\ToolException;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Str;
 use Statamic\Fields\Blueprint;
 use Statamic\Fields\Field;
 use Statamic\Fields\Fields;
@@ -95,7 +94,7 @@ trait MergesSets
                 throw new ToolException("{$at} is empty — send null to clear the field, the whole document to replace it, or an object keyed by set id to merge");
             }
 
-            if (Sets::bardWithSets($field) && Sets::isSetPatchMap($patch)) {
+            if (Sets::bardWithSets($field) && is_array($patch) && ! array_is_list($patch)) {
                 $data[$handle] = $this->mergeBardSets($field, $patch, $current[$handle] ?? null, $at);
 
                 continue;
@@ -256,6 +255,16 @@ trait MergesSets
                 throw new ToolException("{$path}.{$id} must be an object of field values to merge into that set, or null to remove it");
             }
 
+            if (array_key_exists('id', $patch) && (! is_scalar($patch['id']) || (string) $patch['id'] !== $id)) {
+                throw new ToolException(sprintf("%s.%s carries id %s — a set's id is its key and never changes", $path, $id, json_encode($patch['id'])));
+            }
+
+            $type = data_get($nodes[$index], 'attrs.values.type');
+
+            if (array_key_exists('type', $patch) && $patch['type'] !== $type) {
+                throw new ToolException(sprintf('%s.%s is a %s set — to change its type, send the whole %s', $path, $id, is_scalar($type) ? $type : 'untyped', $path));
+            }
+
             $nodes[$index] = $this->mergeBardSet($field, $nodes[$index], $patch, "{$path}.{$id}");
         }
 
@@ -271,16 +280,6 @@ trait MergesSets
     {
         $values = data_get($node, 'attrs.values');
         $values = is_array($values) ? $values : [];
-        $type = data_get($values, 'type');
-        $id = (string) data_get($node, 'attrs.id');
-
-        if (array_key_exists('id', $patch) && (! is_scalar($patch['id']) || (string) $patch['id'] !== $id)) {
-            throw new ToolException(sprintf("%s carries id %s — a set's id is its key and never changes", $path, json_encode($patch['id'])));
-        }
-
-        if (array_key_exists('type', $patch) && $patch['type'] !== $type) {
-            throw new ToolException(sprintf('%s is a %s set — to change its type, send the whole %s', $path, is_scalar($type) ? $type : 'untyped', Str::beforeLast($path, '.')));
-        }
 
         if (array_key_exists('enabled', $patch)) {
             if (! is_bool($patch['enabled'])) {
@@ -297,11 +296,7 @@ trait MergesSets
         $patch = Arr::except($patch, ['id', 'type', 'enabled']);
         $fields = Sets::fieldsOf($field, $values);
 
-        $merged = array_merge($values, $this->mergeSetPatchesIn($fields, $patch, $values, $path));
-
-        $this->rejectUnknownFields($fields, Arr::only($merged, array_keys($patch)), $path, stored: $values);
-
-        $node['attrs']['values'] = $merged;
+        $node['attrs']['values'] = array_merge($values, $this->mergeSetPatchesIn($fields, $patch, $values, $path));
 
         return $node;
     }

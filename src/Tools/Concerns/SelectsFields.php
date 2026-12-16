@@ -139,14 +139,15 @@ trait SelectsFields
                 continue;
             }
 
-            $data[$handle] = $field && Sets::indexed($field)
-                ? $this->setIndex($field, $this->decoded($raw))
-                : [
+            $data[$handle] = match (true) {
+                $field && Sets::indexed($field) => $this->setIndex($field, $this->decoded($raw)),
+                $rawFormat && Sets::bardWithSets($field) && is_array($raw) => $this->bardSetsPreview((string) $handle, $raw),
+                default => [
                     '__preview' => $this->preview($raw, $richText),
                     'truncated' => true,
                     'note' => sprintf('NOT writable — fetch raw field before editing: %s with fields: ["%s"]', $this->name(), $handle),
-                    ...($rawFormat && $field && Sets::bardWithSets($field) && is_array($raw) ? ['sets' => $this->bardSetIds($raw)] : []),
-                ];
+                ],
+            };
         }
 
         return $data;
@@ -164,9 +165,9 @@ trait SelectsFields
 
     /**
      * @param  array<array-key, mixed>  $nodes
-     * @return list<array<string, mixed>>
+     * @return array<string, mixed>
      */
-    private function bardSetIds(array $nodes): array
+    private function bardSetsPreview(string $handle, array $nodes): array
     {
         $sets = [];
 
@@ -188,7 +189,17 @@ trait SelectsFields
             $sets[] = $set;
         }
 
-        return $sets;
+        return [
+            '__preview' => $this->preview($nodes, true),
+            'truncated' => true,
+            'sets' => $sets,
+            'note' => sprintf(
+                'NOT writable — the update tool merges into one set with {"%s": {"<id>": {...}}}, the ids under sets; fetch the whole field with %s fields: ["%s"] to change its text',
+                $handle,
+                $this->name(),
+                $handle,
+            ),
+        ];
     }
 
     /**

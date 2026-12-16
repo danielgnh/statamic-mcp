@@ -330,6 +330,16 @@ trait ValidatesBlueprintData
     }
 
     /**
+     * @param  array<array-key, mixed>  $node
+     */
+    private function bardSetLabel(array $node, int $index): string
+    {
+        $id = data_get($node, 'attrs.id');
+
+        return is_string($id) && $id !== '' ? $id : "{$index}.attrs.values";
+    }
+
+    /**
      * @return list<string>
      */
     private function invalidSet(Replicator $fieldtype, mixed $set, string $path, mixed $stored): array
@@ -385,7 +395,7 @@ trait ValidatesBlueprintData
                 $counterpart = $this->counterpart($counterparts, data_get($node, 'attrs.id')) ?? $this->storedWithoutIdAt($stored, $index, $node, $counterparts, 'attrs.id');
                 $storedValues = data_get($counterpart, 'type') === 'set' ? data_get($counterpart, 'attrs.values') : null;
 
-                $messages = [...$messages, ...$this->invalidSet($fieldtype, data_get($node, 'attrs.values'), "{$path}.{$index}.attrs.values", $storedValues)];
+                $messages = [...$messages, ...$this->invalidSet($fieldtype, data_get($node, 'attrs.values'), "{$path}.".$this->bardSetLabel($node, $index), $storedValues)];
             }
         }
 

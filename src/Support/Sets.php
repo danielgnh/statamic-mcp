@@ -61,12 +61,6 @@ class Sets
         return $field?->fieldtype() instanceof Bard && filled($field->get('sets'));
     }
 
-    public static function isSetPatchMap(mixed $patch): bool
-    {
-        return is_array($patch) && $patch !== [] && ! array_is_list($patch)
-            && ! is_string($patch['type'] ?? null);
-    }
-
     /**
      * @param  array<int, mixed>  $nodes
      * @return array<array-key, list<int>>
