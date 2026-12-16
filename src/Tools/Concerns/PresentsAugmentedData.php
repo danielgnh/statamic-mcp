@@ -23,7 +23,6 @@ use Statamic\Contracts\Search\Result as SearchResult;
 use Statamic\Contracts\Structures\Nav as NavContract;
 use Statamic\Contracts\Taxonomies\Taxonomy as TaxonomyContract;
 use Statamic\Contracts\Taxonomies\Term as TermContract;
-use Statamic\Facades\Compare;
 use Statamic\Facades\Data;
 use Statamic\Fields\Value;
 use Statamic\Fields\Values;
@@ -51,6 +50,7 @@ use Statamic\Globals\Variables;
 use Statamic\Search\PlainResult;
 use Statamic\Structures\CollectionStructure;
 use Statamic\Structures\Page;
+use Statamic\Support\Comparator;
 use Traversable;
 use UnitEnum;
 
@@ -168,7 +168,7 @@ trait PresentsAugmentedData
             return null;
         }
 
-        if (Compare::isQueryBuilder($items)) {
+        if ((new Comparator)->isQueryBuilder($items)) {
             $items = $items->get();
         }
 
