@@ -827,7 +827,7 @@ it('refuses a file of an unexposed container that only another set type stores u
     expect(Entry::find($entry->id())->get('page_builder'))->toBe([$planted]);
 });
 
-it('refuses a file of an unexposed container in a Bard set that only a stored paragraph carries', function (array $attrs) {
+it('refuses a file of an unexposed container in a Bard set that only a stored paragraph carries', function (array $attrs, string $label) {
     Fixtures::site();
     Fixtures::assetContainer('images');
     Fixtures::landing();
@@ -858,10 +858,10 @@ it('refuses a file of an unexposed container in a Bard set that only a stored pa
         ->tool(EntriesUpdate::class, ['id' => $entry->id(), 'data' => ['body' => [
             ['type' => 'set', 'attrs' => [...$attrs, 'values' => $values]],
         ]]])
-        ->assertHasErrors(['body.0.attrs.values.image links a container not exposed to MCP — leave it out of data']);
+        ->assertHasErrors(["body.{$label}.image links a container not exposed to MCP — leave it out of data"]);
 })->with([
-    'by position' => [[]],
-    'by id' => [['id' => 'figure01']],
+    'by position' => [[], '0.attrs.values'],
+    'by id' => [['id' => 'figure01'], 'figure01'],
 ]);
 
 it('sends back sets that share an id with their files of an unexposed container', function (bool $patchOther) {

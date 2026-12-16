@@ -16,7 +16,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Statamic\Facades\Term;
 
 #[Name('terms_get')]
-#[Description('Get one taxonomy term by id ("{taxonomy}::{slug}") or by taxonomy + slug. format=raw (default) returns the round-trippable data shape for terms_update; format=augmented is read-only — never send augmented values back into terms_update. With site, data holds that site\'s local overrides and inherited holds what comes from the term\'s origin site (the taxonomy\'s first configured site — a term\'s localizations are data overrides within one term). Terms have no publish state, so there is no status. Large values are truncated to preview objects (Bard and Markdown over 500 bytes, any other value over 4 KB, a Grid excepted), and a large Replicator field to an index of its sets, unless requested via fields (an array of top-level field handles, or handle.id for one set, as in entries_get).')]
+#[Description('Get one taxonomy term by id ("{taxonomy}::{slug}") or by taxonomy + slug. format=raw (default) returns the round-trippable data shape for terms_update; format=augmented is read-only — never send augmented values back into terms_update. With site, data holds that site\'s local overrides and inherited holds what comes from the term\'s origin site (the taxonomy\'s first configured site — a term\'s localizations are data overrides within one term). Terms have no publish state, so there is no status. Large values are truncated to preview objects (Bard and Markdown over 500 bytes, any other value over 4 KB, a Grid excepted), and a large Replicator field to an index of its sets, unless requested via fields (an array of top-level field handles, or handle.id for one set, as in entries_get). A long Bard field with sets lists them under sets in its preview, each by the id terms_update merges into.')]
 #[IsReadOnly]
 class TermsGet extends Tool
 {
@@ -114,7 +114,7 @@ class TermsGet extends Tool
         }
 
         $data = $this->withSelectedSets($data, $selectedSets, $blueprint);
-        $response['data'] = $this->withPreviews($data, $blueprint, $requestedFields);
+        $response['data'] = $this->withPreviews($data, $blueprint, $requestedFields, $format === 'raw');
 
         if ($inherited !== null) {
             if ($requestedFields !== []) {
@@ -124,7 +124,7 @@ class TermsGet extends Tool
             $inherited = $this->withSelectedSets($inherited, $selectedSets, $blueprint);
 
             $response['origin_site'] = $originSite;
-            $response['inherited'] = $this->withPreviews($inherited, $blueprint, $requestedFields);
+            $response['inherited'] = $this->withPreviews($inherited, $blueprint, $requestedFields, $format === 'raw');
             $response['note'] = "data = this site's local overrides (the round-trippable shape for terms_update with site '{$site}'); inherited = values coming from the origin site (the taxonomy's first configured site)";
         }
 

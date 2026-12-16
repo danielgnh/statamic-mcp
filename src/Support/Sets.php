@@ -56,6 +56,23 @@ class Sets
         return ($fieldtype instanceof Replicator || $fieldtype instanceof Grid) && ! $fieldtype instanceof Bard;
     }
 
+    public static function bardWithSets(?Field $field): bool
+    {
+        return $field?->fieldtype() instanceof Bard && filled($field->get('sets'));
+    }
+
+    /**
+     * @param  array<int, mixed>  $nodes
+     * @return array<array-key, list<int>>
+     */
+    public static function bardPositionsById(array $nodes): array
+    {
+        return self::positionsById(
+            array_map(fn (mixed $node) => is_array($node) && ($node['type'] ?? null) === 'set' ? $node : null, $nodes),
+            'attrs.id',
+        );
+    }
+
     public static function indexed(Field $field): bool
     {
         return self::addressable($field) && ! $field->fieldtype() instanceof Grid;
@@ -198,11 +215,15 @@ class Sets
         $noun = self::noun($field);
         $idHandle = self::idHandle();
 
+        $bard = self::bardWithSets($field);
+        $idKey = $bard ? 'attrs.id' : $idHandle;
+        $typeKey = $bard ? 'attrs.values.type' : 'type';
+
         $known = collect($sets)
-            ->filter(fn ($set) => filled(data_get($set, $idHandle)))
-            ->map(fn ($set) => is_string($type = data_get($set, 'type'))
-                ? sprintf('%s (%s)', data_get($set, $idHandle), $type)
-                : (string) data_get($set, $idHandle))
+            ->filter(fn ($set) => (! $bard || data_get($set, 'type') === 'set') && filled(data_get($set, $idKey)))
+            ->map(fn ($set) => is_string($type = data_get($set, $typeKey))
+                ? sprintf('%s (%s)', data_get($set, $idKey), $type)
+                : (string) data_get($set, $idKey))
             ->implode(', ');
 
         return new ToolException($known === ''

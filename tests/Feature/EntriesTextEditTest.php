@@ -185,7 +185,7 @@ it('keeps the shape error for any other object sent to a Bard field', function (
     $entry = makeArticle();
 
     updateBody($entry, ['type' => 'doc', 'content' => []])
-        ->assertHasErrors(['body must be a list of ProseMirror nodes, or an HTML string']);
+        ->assertHasErrors(['body must be a list of ProseMirror nodes, an HTML string, or an object keyed by set id']);
 });
 
 it('no longer marks the update tools idempotent, since inserting text or a set twice changes the result twice', function () {

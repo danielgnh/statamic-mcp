@@ -90,6 +90,16 @@ trait MergesSets
                 continue;
             }
 
+            if ($patch === [] && Sets::bardWithSets($field)) {
+                throw new ToolException("{$at} is empty — send null to clear the field, the whole document to replace it, or an object keyed by set id to merge");
+            }
+
+            if (Sets::bardWithSets($field) && is_array($patch) && ! array_is_list($patch)) {
+                $data[$handle] = $this->mergeBardSets($field, $patch, $current[$handle] ?? null, $at);
+
+                continue;
+            }
+
             if (! is_array($patch) || ! Sets::addressable($field)) {
                 continue;
             }
@@ -211,5 +221,84 @@ trait MergesSets
     private function mergeSet(Field $field, array $set, array $patch, string $path): array
     {
         return array_merge($set, $this->mergeSetPatchesIn(Sets::fieldsOf($field, $set), $patch, $set, $path));
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $patches
+     * @return list<mixed>
+     */
+    private function mergeBardSets(Field $field, array $patches, mixed $document, string $path): array
+    {
+        $nodes = is_array($document) ? array_values($document) : [];
+        $byId = Sets::bardPositionsById($nodes);
+
+        foreach ($patches as $id => $patch) {
+            if (! isset($byId[(string) $id]) && $patch !== null && (! is_array($patch) || array_is_list($patch) && $patch !== [])) {
+                throw new ToolException("{$path} must be a list of ProseMirror nodes, an HTML string, or an object keyed by set id");
+            }
+        }
+
+        if (is_string($document) && $document !== '') {
+            throw new ToolException("{$path} is stored as HTML, so its sets have no ids — send the whole {$path}");
+        }
+
+        foreach ($patches as $id => $patch) {
+            $id = (string) $id;
+            $index = Sets::find($field, $nodes, $byId, $id, $path);
+
+            if ($patch === null) {
+                unset($nodes[$index]);
+
+                continue;
+            }
+
+            if (! is_array($patch) || array_is_list($patch)) {
+                throw new ToolException("{$path}.{$id} must be an object of field values to merge into that set, or null to remove it");
+            }
+
+            if (array_key_exists('id', $patch) && (! is_scalar($patch['id']) || (string) $patch['id'] !== $id)) {
+                throw new ToolException(sprintf("%s.%s carries id %s — a set's id is its key and never changes", $path, $id, json_encode($patch['id'])));
+            }
+
+            $type = data_get($nodes[$index], 'attrs.values.type');
+
+            if (array_key_exists('type', $patch) && $patch['type'] !== $type) {
+                throw new ToolException(sprintf('%s.%s is a %s set — to change its type, send the whole %s', $path, $id, is_scalar($type) ? $type : 'untyped', $path));
+            }
+
+            $nodes[$index] = $this->mergeBardSet($field, $nodes[$index], $patch, "{$path}.{$id}");
+        }
+
+        return array_values($nodes);
+    }
+
+    /**
+     * @param  array<string, mixed>  $node
+     * @param  array<array-key, mixed>  $patch
+     * @return array<string, mixed>
+     */
+    private function mergeBardSet(Field $field, array $node, array $patch, string $path): array
+    {
+        $values = data_get($node, 'attrs.values');
+        $values = is_array($values) ? $values : [];
+
+        if (array_key_exists('enabled', $patch)) {
+            if (! is_bool($patch['enabled'])) {
+                throw new ToolException("{$path}.enabled must be true or false");
+            }
+
+            if ($patch['enabled']) {
+                unset($node['attrs']['enabled']);
+            } else {
+                $node['attrs']['enabled'] = false;
+            }
+        }
+
+        $patch = Arr::except($patch, ['id', 'type', 'enabled']);
+        $fields = Sets::fieldsOf($field, $values);
+
+        $node['attrs']['values'] = array_merge($values, $this->mergeSetPatchesIn($fields, $patch, $values, $path));
+
+        return $node;
     }
 }

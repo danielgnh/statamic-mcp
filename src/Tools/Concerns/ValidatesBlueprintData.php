@@ -140,11 +140,27 @@ trait ValidatesBlueprintData
         $idHandle = Sets::idHandle();
 
         return collect($errors)->mapWithKeys(function (array $messages, string $key) use ($values, $idHandle) {
+            $segments = explode('.', $key);
             $lookup = [];
             $named = [];
 
-            foreach (explode('.', $key) as $segment) {
+            for ($i = 0, $count = count($segments); $i < $count; $i++) {
+                $segment = $segments[$i];
                 $lookup[] = $segment;
+
+                $bardSetId = ctype_digit($segment) && array_slice($segments, $i + 1, 2) === ['attrs', 'values']
+                    ? data_get($values, implode('.', [...$lookup, 'attrs', 'id']))
+                    : null;
+
+                if (is_string($bardSetId) && $bardSetId !== '') {
+                    $named[] = $bardSetId;
+                    $lookup[] = 'attrs';
+                    $lookup[] = 'values';
+                    $i += 2;
+
+                    continue;
+                }
+
                 $id = ctype_digit($segment) ? data_get($values, implode('.', [...$lookup, $idHandle])) : null;
                 $named[] = is_string($id) && $id !== '' ? $id : $segment;
             }
@@ -314,6 +330,16 @@ trait ValidatesBlueprintData
     }
 
     /**
+     * @param  array<array-key, mixed>  $node
+     */
+    private function bardSetLabel(array $node, int $index): string
+    {
+        $id = data_get($node, 'attrs.id');
+
+        return is_string($id) && $id !== '' ? $id : "{$index}.attrs.values";
+    }
+
+    /**
      * @return list<string>
      */
     private function invalidSet(Replicator $fieldtype, mixed $set, string $path, mixed $stored): array
@@ -369,7 +395,7 @@ trait ValidatesBlueprintData
                 $counterpart = $this->counterpart($counterparts, data_get($node, 'attrs.id')) ?? $this->storedWithoutIdAt($stored, $index, $node, $counterparts, 'attrs.id');
                 $storedValues = data_get($counterpart, 'type') === 'set' ? data_get($counterpart, 'attrs.values') : null;
 
-                $messages = [...$messages, ...$this->invalidSet($fieldtype, data_get($node, 'attrs.values'), "{$path}.{$index}.attrs.values", $storedValues)];
+                $messages = [...$messages, ...$this->invalidSet($fieldtype, data_get($node, 'attrs.values'), "{$path}.".$this->bardSetLabel($node, $index), $storedValues)];
             }
         }
 
