@@ -90,14 +90,15 @@ class Sets
     }
 
     /**
-     * Where the sets nested inside these sets that carry an id are: each
+     * Where the sets nested inside these sets that carry this id are: each
      * route is the ids and field handles from one of these sets down to the
-     * set itself, the path a patch takes to reach it. A set without an id
-     * cannot be passed through, so it stands as null in the routes below it:
-     * they still count, so that an id is never taken as unique by mistake.
+     * set itself, the path a patch takes to reach it. A set without an id,
+     * and a Group, whose patch replaces it whole, cannot be passed through:
+     * the routes below them are not reachable, but still count, so that an
+     * id is never taken as unique by mistake.
      *
      * @param  array<int, mixed>  $sets
-     * @return list<list<?string>>
+     * @return list<array{steps: list<string>, reachable: bool}>
      */
     public static function nestedRoutes(Field $field, array $sets, string $id): array
     {
@@ -116,24 +117,49 @@ class Sets
                 continue;
             }
 
-            $setId = is_scalar($setId) && ! in_array((string) $setId, ['', '0'], true) ? (string) $setId : null;
+            $passable = is_scalar($setId) && ! in_array((string) $setId, ['', '0'], true);
+            $step = $passable ? (string) $setId : '(a set without an id)';
 
-            foreach (self::fieldsOf($field, $values)->all() as $handle => $child) {
-                $children = $values[$handle] ?? null;
+            foreach (self::routesIn(self::fieldsOf($field, $values), $values, $id) as $route) {
+                $routes[] = ['steps' => [$step, ...$route['steps']], 'reachable' => $passable && $route['reachable']];
+            }
+        }
 
-                if (! is_array($children) || ! array_is_list($children) || ! self::addressable($child) && ! self::bard($child)) {
-                    continue;
+        return $routes;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $values
+     * @return list<array{steps: list<string>, reachable: bool}>
+     */
+    private static function routesIn(Fields $fields, array $values, string $id): array
+    {
+        $routes = [];
+
+        foreach ($fields->all() as $handle => $child) {
+            $children = $values[$handle] ?? null;
+            $fieldtype = $child->fieldtype();
+
+            if ($fieldtype instanceof Group && is_array($children)) {
+                foreach (self::routesIn($fieldtype->fields(), $children, $id) as $route) {
+                    $routes[] = ['steps' => [(string) $handle, ...$route['steps']], 'reachable' => false];
                 }
 
-                $positions = self::bard($child) ? self::bardPositionsById($children) : self::positionsById($children, self::idHandle());
+                continue;
+            }
 
-                foreach ($positions[$id] ?? [] as $ignored) {
-                    $routes[] = [$setId, (string) $handle, $id];
-                }
+            if (! is_array($children) || ! array_is_list($children) || ! self::addressable($child) && ! self::bard($child)) {
+                continue;
+            }
 
-                foreach (self::nestedRoutes($child, $children, $id) as $route) {
-                    $routes[] = [$setId, (string) $handle, ...$route];
-                }
+            $positions = self::bard($child) ? self::bardPositionsById($children) : self::positionsById($children, self::idHandle());
+
+            foreach ($positions[$id] ?? [] as $ignored) {
+                $routes[] = ['steps' => [(string) $handle, $id], 'reachable' => true];
+            }
+
+            foreach (self::nestedRoutes($child, $children, $id) as $route) {
+                $routes[] = ['steps' => [(string) $handle, ...$route['steps']], 'reachable' => $route['reachable']];
             }
         }
 

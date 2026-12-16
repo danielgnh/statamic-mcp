@@ -254,6 +254,10 @@ trait MergesSets
                 continue;
             }
 
+            if (! isset($byId[$id]) && $patch !== null && ! is_array($patch)) {
+                throw new ToolException("{$path} must be a list of ProseMirror nodes, an HTML string, or an object keyed by set id");
+            }
+
             $index = Sets::find($field, $nodes, $byId, $id, $path);
 
             if ($patch === null) {
@@ -333,14 +337,10 @@ trait MergesSets
         }
 
         $routes = Sets::nestedRoutes($field, $sets, $id);
-        $paths = array_map(
-            fn (array $route): string => $path.'.'.implode('.', array_map(fn (?string $step) => $step ?? '(a set without an id)', $route)),
-            $routes,
-        );
-        $addressable = fn (array $route): bool => ! in_array(null, $route, true);
+        $paths = array_map(fn (array $route): string => $path.'.'.implode('.', $route['steps']), $routes);
 
         if (count($routes) > 1) {
-            $distinct = count(array_unique($paths)) === count($paths) && collect($routes)->every($addressable);
+            $distinct = count(array_unique($paths)) === count($paths) && collect($routes)->every('reachable');
 
             throw new ToolException(sprintf(
                 "id '%s' is shared by %d sets nested in %s: %s — %s",
@@ -352,13 +352,13 @@ trait MergesSets
             ));
         }
 
-        if ($routes === [] || ! $addressable($routes[0])) {
+        if ($routes === [] || ! $routes[0]['reachable']) {
             return null;
         }
 
         $nested = $patch;
 
-        foreach (array_reverse($routes[0]) as $step) {
+        foreach (array_reverse($routes[0]['steps']) as $step) {
             $nested = [$step => $nested];
         }
 

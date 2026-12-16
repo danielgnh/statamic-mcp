@@ -338,3 +338,37 @@ it('lists the sets of a long bard field in its preview, so they can be addressed
             ['id' => 'call0002', 'type' => 'callout', 'enabled' => false],
         ]);
 });
+
+it('counts a nested set inside a group, which no path passes through, so a shared id is never taken as unique', function () {
+    Fixtures::site();
+    tap(Collection::make('boxed')->title('Boxed')->sites(Site::all()->map->handle()->values()->all())->routes('/boxed/{slug}'))->save();
+    $item = ['fields' => [['handle' => 'label', 'field' => ['type' => 'text']]]];
+    $inner = ['type' => 'replicator', 'sets' => ['main' => ['sets' => ['item' => $item]]]];
+    Blueprint::makeFromFields([
+        'title' => ['type' => 'text'],
+        'blocks' => ['type' => 'replicator', 'sets' => ['main' => ['sets' => [
+            'wrap' => ['fields' => [
+                ['handle' => 'inner', 'field' => $inner],
+                ['handle' => 'box', 'field' => ['type' => 'group', 'fields' => [['handle' => 'inner', 'field' => $inner]]]],
+            ]],
+        ]]]],
+    ])->setHandle('boxed')->setNamespace('collections.boxed')->save();
+    $item = fn (string $label) => ['id' => 'item0001', 'type' => 'item', 'enabled' => true, 'label' => $label];
+    $entry = tap(Entry::make()->collection('boxed')->slug('p')->data(['title' => 'P', 'blocks' => [
+        ['id' => 'wrap0001', 'type' => 'wrap', 'enabled' => true, 'inner' => [$item('Loose')], 'box' => ['inner' => [$item('Boxed')]]],
+    ]]))->save();
+
+    Server::actingAs(Fixtures::makeUser('edit boxed entries'))
+        ->tool(EntriesUpdate::class, ['id' => $entry->id(), 'data' => ['blocks' => ['item0001' => ['label' => 'Which']]]])
+        ->assertHasErrors(["id 'item0001' is shared by 2 sets nested in blocks: blocks.wrap0001.inner.item0001, blocks.wrap0001.box.inner.item0001 — their paths do not tell them apart, so send the whole blocks"]);
+
+    expect(data_get(Entry::find($entry->id())->get('blocks'), '0.inner.0.label'))->toBe('Loose');
+});
+
+it('keeps the shape error for an object of text sent to a bard field with sets', function () {
+    Fixtures::site();
+    $entry = makeDeepPage();
+
+    updateDeep($entry, ['intro' => ['text' => 'Hello']])
+        ->assertHasErrors(['intro must be a list of ProseMirror nodes, an HTML string, or an object keyed by set id']);
+});
