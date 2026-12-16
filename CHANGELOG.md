@@ -8,6 +8,27 @@ explicitly. [UPGRADE.md](UPGRADE.md) covers the steps an upgrade needs.
 
 ## [Unreleased]
 
+### Added
+
+- **Bard sets are addressed by id.** `entries_update`, `terms_update` and
+  `globals_update` take a Bard field with sets as an object keyed by set id,
+  the id in each set node's `attrs`, and merge into just those sets, as they do
+  for a Replicator: `{"body": {"img4Kd9q": {"alt": "The team"}}}` changes the
+  image set inside an article and leaves its text as stored. `null` removes a
+  set and `enabled` shows or hides it. A set's type and id never change here,
+  errors name the set by id, and a whole ProseMirror document still replaces
+  the field. Changing an image or a button inside a long text no longer costs
+  the whole text.
+- **A nested set is found by its id alone.** An id that names no set of the
+  field itself reaches the one set nested inside its sets that carries it, a
+  section inside a combined section or a set inside a Bard field:
+  `{"page_builder": {"text0003": {"heading": "Sell fast"}}}` changes a section
+  three levels down without naming its parents. The field's own sets win, and
+  an id that several nested sets share is refused with the path to each.
+- **`entries_get` and `terms_get` list the sets of a long Bard field** under
+  `sets` in its preview, each with its `id`, `type`, and `enabled` when it is
+  off, so a set can be changed without fetching the text.
+
 ## [1.3.2] - 2026-12-01
 
 ### Fixed

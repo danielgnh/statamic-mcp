@@ -56,6 +56,87 @@ class Sets
         return ($fieldtype instanceof Replicator || $fieldtype instanceof Grid) && ! $fieldtype instanceof Bard;
     }
 
+    /**
+     * A Bard field with sets, whose sets are addressed by the id in their
+     * node's attrs. Kept apart from addressable(): a list sent to a Bard
+     * field is its whole document, never a list of sets to merge.
+     */
+    public static function bard(?Field $field): bool
+    {
+        return $field?->fieldtype() instanceof Bard && filled($field->get('sets'));
+    }
+
+    /**
+     * An object keyed by set id: each value an object to merge or null to
+     * remove. A ProseMirror document or node sent whole, {"type": "doc", ...},
+     * has string values and is left to the field's shape check.
+     */
+    public static function isSetPatchMap(mixed $patch): bool
+    {
+        return is_array($patch) && $patch !== [] && ! array_is_list($patch)
+            && collect($patch)->every(fn (mixed $value) => $value === null || is_array($value));
+    }
+
+    /**
+     * @param  array<int, mixed>  $nodes
+     * @return array<array-key, list<int>>
+     */
+    public static function bardPositionsById(array $nodes): array
+    {
+        return self::positionsById(
+            array_map(fn (mixed $node) => is_array($node) && ($node['type'] ?? null) === 'set' ? $node : null, $nodes),
+            'attrs.id',
+        );
+    }
+
+    /**
+     * Where the sets nested inside these sets that carry an id are: each
+     * route is the ids and field handles from one of these sets down to the
+     * set itself, the path a patch takes to reach it. Sets without an id
+     * cannot be passed through.
+     *
+     * @param  array<int, mixed>  $sets
+     * @return list<list<string>>
+     */
+    public static function nestedRoutes(Field $field, array $sets, string $id): array
+    {
+        $bard = self::bard($field);
+        $routes = [];
+
+        foreach ($sets as $set) {
+            if (! is_array($set) || ($bard && ($set['type'] ?? null) !== 'set')) {
+                continue;
+            }
+
+            $values = $bard ? data_get($set, 'attrs.values') : $set;
+            $setId = data_get($set, $bard ? 'attrs.id' : self::idHandle());
+
+            if (! is_array($values) || ! is_scalar($setId) || in_array((string) $setId, ['', '0'], true)) {
+                continue;
+            }
+
+            foreach (self::fieldsOf($field, $values)->all() as $handle => $child) {
+                $children = $values[$handle] ?? null;
+
+                if (! is_array($children) || ! array_is_list($children) || ! self::addressable($child) && ! self::bard($child)) {
+                    continue;
+                }
+
+                $positions = self::bard($child) ? self::bardPositionsById($children) : self::positionsById($children, self::idHandle());
+
+                foreach ($positions[$id] ?? [] as $ignored) {
+                    $routes[] = [(string) $setId, (string) $handle, $id];
+                }
+
+                foreach (self::nestedRoutes($child, $children, $id) as $route) {
+                    $routes[] = [(string) $setId, (string) $handle, ...$route];
+                }
+            }
+        }
+
+        return $routes;
+    }
+
     public static function indexed(Field $field): bool
     {
         return self::addressable($field) && ! $field->fieldtype() instanceof Grid;
@@ -198,11 +279,15 @@ class Sets
         $noun = self::noun($field);
         $idHandle = self::idHandle();
 
+        $bard = self::bard($field);
+        $idKey = $bard ? 'attrs.id' : $idHandle;
+        $typeKey = $bard ? 'attrs.values.type' : 'type';
+
         $known = collect($sets)
-            ->filter(fn ($set) => filled(data_get($set, $idHandle)))
-            ->map(fn ($set) => is_string($type = data_get($set, 'type'))
-                ? sprintf('%s (%s)', data_get($set, $idHandle), $type)
-                : (string) data_get($set, $idHandle))
+            ->filter(fn ($set) => (! $bard || data_get($set, 'type') === 'set') && filled(data_get($set, $idKey)))
+            ->map(fn ($set) => is_string($type = data_get($set, $typeKey))
+                ? sprintf('%s (%s)', data_get($set, $idKey), $type)
+                : (string) data_get($set, $idKey))
             ->implode(', ');
 
         return new ToolException($known === ''

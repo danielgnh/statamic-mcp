@@ -145,6 +145,7 @@ trait SelectsFields
                     '__preview' => $this->preview($raw, $richText),
                     'truncated' => true,
                     'note' => sprintf('NOT writable — fetch raw field before editing: %s with fields: ["%s"]', $this->name(), $handle),
+                    ...($field && Sets::bard($field) && is_array($raw) ? ['sets' => $this->bardSetIds($raw)] : []),
                 ];
         }
 
@@ -159,6 +160,37 @@ trait SelectsFields
             is_array($value) => sprintf('%d keys: %s', count($value), implode(', ', array_keys($value))),
             default => (string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
         }, self::PREVIEW_LENGTH);
+    }
+
+    /**
+     * The sets of a Bard document, each by the id an update merges into.
+     *
+     * @param  array<array-key, mixed>  $nodes
+     * @return list<array<string, mixed>>
+     */
+    private function bardSetIds(array $nodes): array
+    {
+        $sets = [];
+
+        foreach ($nodes as $node) {
+            if (! is_array($node) || ($node['type'] ?? null) !== 'set' || blank($id = data_get($node, 'attrs.id'))) {
+                continue;
+            }
+
+            $set = ['id' => $id];
+
+            if (is_string($type = data_get($node, 'attrs.values.type'))) {
+                $set['type'] = $type;
+            }
+
+            if (data_get($node, 'attrs.enabled', true) === false) {
+                $set['enabled'] = false;
+            }
+
+            $sets[] = $set;
+        }
+
+        return $sets;
     }
 
     /**

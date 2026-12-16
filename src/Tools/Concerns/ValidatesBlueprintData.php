@@ -140,11 +140,25 @@ trait ValidatesBlueprintData
         $idHandle = Sets::idHandle();
 
         return collect($errors)->mapWithKeys(function (array $messages, string $key) use ($values, $idHandle) {
+            $segments = explode('.', $key);
             $lookup = [];
             $named = [];
 
-            foreach (explode('.', $key) as $segment) {
+            for ($i = 0, $count = count($segments); $i < $count; $i++) {
+                $segment = $segments[$i];
                 $lookup[] = $segment;
+
+                // A Bard set's values sit at <index>.attrs.values, its id at <index>.attrs.id.
+                if (ctype_digit($segment) && array_slice($segments, $i + 1, 2) === ['attrs', 'values']
+                    && is_string($id = data_get($values, implode('.', [...$lookup, 'attrs', 'id']))) && $id !== '') {
+                    $named[] = $id;
+                    $lookup[] = 'attrs';
+                    $lookup[] = 'values';
+                    $i += 2;
+
+                    continue;
+                }
+
                 $id = ctype_digit($segment) ? data_get($values, implode('.', [...$lookup, $idHandle])) : null;
                 $named[] = is_string($id) && $id !== '' ? $id : $segment;
             }

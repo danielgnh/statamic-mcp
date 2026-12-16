@@ -6,6 +6,7 @@ use Danielgnh\StatamicMcp\Support\Sets;
 use Danielgnh\StatamicMcp\Support\TextEdit;
 use Danielgnh\StatamicMcp\Tools\ToolException;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use Statamic\Fields\Blueprint;
 use Statamic\Fields\Field;
 use Statamic\Fields\Fields;
@@ -90,6 +91,12 @@ trait MergesSets
                 continue;
             }
 
+            if (Sets::bard($field) && Sets::isSetPatchMap($patch)) {
+                $data[$handle] = $this->mergeBardSets($field, $patch, $current[$handle] ?? null, $at);
+
+                continue;
+            }
+
             if (! is_array($patch) || ! Sets::addressable($field)) {
                 continue;
             }
@@ -124,6 +131,14 @@ trait MergesSets
 
         foreach ($patches as $id => $patch) {
             $id = (string) $id;
+
+            if ($nested = $this->nestedPatch($field, $sets, $byId, $id, $patch, $path)) {
+                $sets = $this->mergeSets($field, $nested, $sets, $path);
+                $byId = Sets::positionsById($sets, $idHandle);
+
+                continue;
+            }
+
             $index = Sets::find($field, $sets, $byId, $id, $path);
 
             if ($patch === null) {
@@ -211,5 +226,134 @@ trait MergesSets
     private function mergeSet(Field $field, array $set, array $patch, string $path): array
     {
         return array_merge($set, $this->mergeSetPatchesIn(Sets::fieldsOf($field, $set), $patch, $set, $path));
+    }
+
+    /**
+     * A Bard field sent as an object keyed by set id merges into those sets,
+     * the nodes of type set in its document, and leaves its text as stored.
+     *
+     * @param  array<array-key, mixed>  $patches
+     * @return list<mixed>
+     */
+    private function mergeBardSets(Field $field, array $patches, mixed $document, string $path): array
+    {
+        if (is_string($document) && $document !== '') {
+            throw new ToolException("{$path} is stored as HTML, so its sets have no ids — send the whole {$path}");
+        }
+
+        $nodes = is_array($document) ? array_values($document) : [];
+        $byId = Sets::bardPositionsById($nodes);
+
+        foreach ($patches as $id => $patch) {
+            $id = (string) $id;
+
+            if ($nested = $this->nestedPatch($field, $nodes, $byId, $id, $patch, $path)) {
+                $nodes = $this->mergeBardSets($field, $nested, $nodes, $path);
+                $byId = Sets::bardPositionsById($nodes);
+
+                continue;
+            }
+
+            $index = Sets::find($field, $nodes, $byId, $id, $path);
+
+            if ($patch === null) {
+                unset($nodes[$index]);
+
+                continue;
+            }
+
+            if (! is_array($patch) || array_is_list($patch)) {
+                throw new ToolException("{$path}.{$id} must be an object of field values to merge into that set, or null to remove it");
+            }
+
+            $nodes[$index] = $this->mergeBardSet($field, $nodes[$index], $patch, "{$path}.{$id}");
+        }
+
+        return array_values($nodes);
+    }
+
+    /**
+     * @param  array<string, mixed>  $node
+     * @param  array<array-key, mixed>  $patch
+     * @return array<string, mixed>
+     */
+    private function mergeBardSet(Field $field, array $node, array $patch, string $path): array
+    {
+        $values = data_get($node, 'attrs.values');
+        $values = is_array($values) ? $values : [];
+        $type = data_get($values, 'type');
+        $id = (string) data_get($node, 'attrs.id');
+
+        if (array_key_exists('id', $patch) && (! is_scalar($patch['id']) || (string) $patch['id'] !== $id)) {
+            throw new ToolException(sprintf("%s carries id %s — a set's id is its key and never changes", $path, json_encode($patch['id'])));
+        }
+
+        if (array_key_exists('type', $patch) && $patch['type'] !== $type) {
+            throw new ToolException(sprintf('%s is a %s set — to change its type, send the whole %s', $path, is_scalar($type) ? $type : 'untyped', Str::beforeLast($path, '.')));
+        }
+
+        if (array_key_exists('enabled', $patch)) {
+            if (! is_bool($patch['enabled'])) {
+                throw new ToolException("{$path}.enabled must be true or false");
+            }
+
+            if ($patch['enabled']) {
+                unset($node['attrs']['enabled']);
+            } else {
+                $node['attrs']['enabled'] = false;
+            }
+        }
+
+        $patch = Arr::except($patch, ['id', 'type', 'enabled']);
+        $fields = Sets::fieldsOf($field, $values);
+
+        $merged = array_merge($values, $this->mergeSetPatchesIn($fields, $patch, $values, $path));
+
+        $this->rejectUnknownFields($fields, Arr::only($merged, array_keys($patch)), $path, stored: $values);
+
+        $node['attrs']['values'] = $merged;
+
+        return $node;
+    }
+
+    /**
+     * When an id names no set of the field itself, the one set nested
+     * somewhere inside its sets that carries it, as the patch that reaches
+     * it by path: the field's own sets always win, and an id that several
+     * nested sets share is refused with where each one is.
+     *
+     * @param  array<int, mixed>  $sets
+     * @param  array<array-key, list<int>>  $byId
+     * @return array<array-key, mixed>|null
+     */
+    private function nestedPatch(Field $field, array $sets, array $byId, string $id, mixed $patch, string $path): ?array
+    {
+        if (isset($byId[$id]) || in_array($id, ['', '0'], true)) {
+            return null;
+        }
+
+        $routes = Sets::nestedRoutes($field, $sets, $id);
+
+        if (count($routes) > 1) {
+            throw new ToolException(sprintf(
+                "id '%s' is shared by %d sets nested in %s — address one by its path: %s",
+                $id,
+                count($routes),
+                $path,
+                implode(', ', array_map(fn (array $route): string => $path.'.'.implode('.', $route), $routes)),
+            ));
+        }
+
+        if ($routes === []) {
+            return null;
+        }
+
+        $nested = $patch;
+
+        foreach (array_reverse($routes[0]) as $step) {
+            $nested = [$step => $nested];
+        }
+
+        return $nested;
     }
 }

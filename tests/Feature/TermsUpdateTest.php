@@ -438,6 +438,34 @@ it('merges into one set of a replicator field by id', function () {
     expect(array_column(Term::find('topics::alpha')->in('en')->get('blocks'), 'text'))->toBe(['First', 'Second, edited']);
 });
 
+it('merges into a set of a bard field by id', function () {
+    Fixtures::site();
+
+    tap(Taxonomy::make('topics')->title('Topics'))->save();
+
+    Blueprint::makeFromFields([
+        'title' => ['type' => 'text', 'validate' => 'required'],
+        'body' => ['type' => 'bard', 'sets' => ['main' => ['sets' => [
+            'quote' => ['fields' => [['handle' => 'text', 'field' => ['type' => 'text']]]],
+        ]]]],
+    ])->setHandle('topic')->setNamespace('taxonomies.topics')->save();
+
+    $paragraph = ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Intro']]];
+
+    Term::make()->taxonomy('topics')->slug('alpha')->data(['title' => 'Alpha', 'body' => [
+        $paragraph,
+        ['type' => 'set', 'attrs' => ['id' => 'quot0001', 'values' => ['type' => 'quote', 'text' => 'First']]],
+    ]])->save();
+
+    Server::actingAs(Fixtures::makeUser('edit topics terms'))
+        ->tool(TermsUpdate::class, ['id' => 'topics::alpha', 'data' => ['body' => ['quot0001' => ['text' => 'First, edited']]]])
+        ->assertOk();
+
+    expect(Term::find('topics::alpha')->in('en')->get('body'))->toBe([
+        $paragraph,
+        ['type' => 'set', 'attrs' => ['id' => 'quot0001', 'values' => ['type' => 'quote', 'text' => 'First, edited']]],
+    ]);
+});
 it('changes one piece of a textarea with find and replace', function () {
     Fixtures::site();
     makeTopicsTaxonomy();
