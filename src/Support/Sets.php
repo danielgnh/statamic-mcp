@@ -149,7 +149,15 @@ class Sets
                 continue;
             }
 
-            if (! is_array($children) || ! array_is_list($children) || ! self::addressable($child) && ! self::bard($child)) {
+            if (! is_array($children)) {
+                continue;
+            }
+
+            if (! array_is_list($children) || ! self::addressable($child) && ! self::bard($child)) {
+                foreach (self::strayRoutes($children, $id) as $steps) {
+                    $routes[] = ['steps' => [(string) $handle, ...$steps], 'reachable' => false];
+                }
+
                 continue;
             }
 
@@ -176,8 +184,10 @@ class Sets
     }
 
     /**
-     * Where the sets that carry this id are in data no field describes: a
-     * set whose type or field the blueprint has since dropped.
+     * Where the sets that carry this id are in data no field describes as
+     * sets: a set whose type or field the blueprint has since dropped or
+     * changed. Sets and rows are always items of a list, so an object that
+     * merely has an id, such as a node's attrs, is not taken for one.
      *
      * @param  array<array-key, mixed>  $data
      * @return list<list<string>>
@@ -185,6 +195,7 @@ class Sets
     private static function strayRoutes(array $data, string $id): array
     {
         $routes = [];
+        $list = array_is_list($data);
 
         foreach ($data as $key => $node) {
             if (! is_array($node)) {
@@ -192,7 +203,7 @@ class Sets
             }
 
             $bardSet = ($node['type'] ?? null) === 'set' && is_array($node['attrs'] ?? null);
-            $nodeId = $bardSet ? ($node['attrs']['id'] ?? null) : ($node[self::idHandle()] ?? null);
+            $nodeId = ! $list ? null : ($bardSet ? ($node['attrs']['id'] ?? null) : ($node[self::idHandle()] ?? null));
             $inner = $bardSet ? ($node['attrs']['values'] ?? null) : $node;
             $step = is_scalar($nodeId) ? (string) $nodeId : (string) $key;
 
