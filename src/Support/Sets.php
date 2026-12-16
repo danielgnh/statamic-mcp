@@ -67,14 +67,14 @@ class Sets
     }
 
     /**
-     * An object keyed by set id: each value an object to merge or null to
-     * remove. A ProseMirror document or node sent whole, {"type": "doc", ...},
-     * has string values and is left to the field's shape check.
+     * An object keyed by set id. A ProseMirror document or node sent whole,
+     * {"type": "doc", ...}, carries its type as a string and is left to the
+     * field's shape check.
      */
     public static function isSetPatchMap(mixed $patch): bool
     {
         return is_array($patch) && $patch !== [] && ! array_is_list($patch)
-            && collect($patch)->every(fn (mixed $value) => $value === null || is_array($value));
+            && ! is_string($patch['type'] ?? null);
     }
 
     /**
@@ -92,11 +92,12 @@ class Sets
     /**
      * Where the sets nested inside these sets that carry an id are: each
      * route is the ids and field handles from one of these sets down to the
-     * set itself, the path a patch takes to reach it. Sets without an id
-     * cannot be passed through.
+     * set itself, the path a patch takes to reach it. A set without an id
+     * cannot be passed through, so it stands as null in the routes below it:
+     * they still count, so that an id is never taken as unique by mistake.
      *
      * @param  array<int, mixed>  $sets
-     * @return list<list<string>>
+     * @return list<list<?string>>
      */
     public static function nestedRoutes(Field $field, array $sets, string $id): array
     {
@@ -111,9 +112,11 @@ class Sets
             $values = $bard ? data_get($set, 'attrs.values') : $set;
             $setId = data_get($set, $bard ? 'attrs.id' : self::idHandle());
 
-            if (! is_array($values) || ! is_scalar($setId) || in_array((string) $setId, ['', '0'], true)) {
+            if (! is_array($values)) {
                 continue;
             }
+
+            $setId = is_scalar($setId) && ! in_array((string) $setId, ['', '0'], true) ? (string) $setId : null;
 
             foreach (self::fieldsOf($field, $values)->all() as $handle => $child) {
                 $children = $values[$handle] ?? null;
@@ -125,11 +128,11 @@ class Sets
                 $positions = self::bard($child) ? self::bardPositionsById($children) : self::positionsById($children, self::idHandle());
 
                 foreach ($positions[$id] ?? [] as $ignored) {
-                    $routes[] = [(string) $setId, (string) $handle, $id];
+                    $routes[] = [$setId, (string) $handle, $id];
                 }
 
                 foreach (self::nestedRoutes($child, $children, $id) as $route) {
-                    $routes[] = [(string) $setId, (string) $handle, ...$route];
+                    $routes[] = [$setId, (string) $handle, ...$route];
                 }
             }
         }

@@ -333,18 +333,26 @@ trait MergesSets
         }
 
         $routes = Sets::nestedRoutes($field, $sets, $id);
+        $paths = array_map(
+            fn (array $route): string => $path.'.'.implode('.', array_map(fn (?string $step) => $step ?? '(a set without an id)', $route)),
+            $routes,
+        );
+        $addressable = fn (array $route): bool => ! in_array(null, $route, true);
 
         if (count($routes) > 1) {
+            $distinct = count(array_unique($paths)) === count($paths) && collect($routes)->every($addressable);
+
             throw new ToolException(sprintf(
-                "id '%s' is shared by %d sets nested in %s — address one by its path: %s",
+                "id '%s' is shared by %d sets nested in %s: %s — %s",
                 $id,
                 count($routes),
                 $path,
-                implode(', ', array_map(fn (array $route): string => $path.'.'.implode('.', $route), $routes)),
+                implode(', ', $paths),
+                $distinct ? 'address one by its path' : "their paths do not tell them apart, so send the whole {$path}",
             ));
         }
 
-        if ($routes === []) {
+        if ($routes === [] || ! $addressable($routes[0])) {
             return null;
         }
 

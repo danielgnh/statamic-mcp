@@ -278,7 +278,39 @@ it('refuses an id that several nested sets share, listing where they are', funct
     $entry = makeDeepPage(['blocks' => $blocks]);
 
     updateDeep($entry, ['blocks' => ['img00001' => ['alt' => 'x']]])
-        ->assertHasErrors(["id 'img00001' is shared by 2 sets nested in blocks — address one by its path: blocks.text0001.body.img00001, blocks.cols0001.sections.text0003.body.img00001"]);
+        ->assertHasErrors(["id 'img00001' is shared by 2 sets nested in blocks: blocks.text0001.body.img00001, blocks.cols0001.sections.text0003.body.img00001 — address one by its path"]);
+});
+
+it('counts a nested set under a set without an id, so a shared id is never taken as unique', function () {
+    Fixtures::site();
+    $blocks = deepBlocks();
+    $twin = $blocks[0];
+    unset($twin['id']);
+    $blocks[] = $twin;
+    $entry = makeDeepPage(['blocks' => $blocks]);
+
+    updateDeep($entry, ['blocks' => ['img00001' => ['alt' => 'Which']]])
+        ->assertHasErrors(["id 'img00001' is shared by 2 sets nested in blocks: blocks.text0001.body.img00001, blocks.(a set without an id).body.img00001 — their paths do not tell them apart, so send the whole blocks"]);
+
+    expect(storedDeep($entry, 'blocks.0.body.1.attrs.values.alt'))->toBe('Our office');
+});
+
+it('does not offer the same path twice when the sets holding a shared id share their id too', function () {
+    Fixtures::site();
+    $blocks = deepBlocks();
+    $blocks[] = $blocks[1];
+    $entry = makeDeepPage(['blocks' => $blocks]);
+
+    updateDeep($entry, ['blocks' => ['img00002' => ['alt' => 'x']]])
+        ->assertHasErrors(["id 'img00002' is shared by 2 sets nested in blocks: blocks.cols0001.sections.text0002.body.img00002, blocks.cols0001.sections.text0002.body.img00002 — their paths do not tell them apart, so send the whole blocks"]);
+});
+
+it('says what a bard set takes when it is sent something other than an object', function () {
+    Fixtures::site();
+    $entry = makeDeepPage();
+
+    updateDeep($entry, ['intro' => ['call0001' => 'oops']])
+        ->assertHasErrors(['intro.call0001 must be an object of field values to merge into that set, or null to remove it']);
 });
 
 it('still lists the sets of the field when an id is found nowhere', function () {
