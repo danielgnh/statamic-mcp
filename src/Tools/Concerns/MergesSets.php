@@ -229,20 +229,21 @@ trait MergesSets
      */
     private function mergeBardSets(Field $field, array $patches, mixed $document, string $path): array
     {
-        if (is_string($document) && $document !== '') {
-            throw new ToolException("{$path} is stored as HTML, so its sets have no ids — send the whole {$path}");
-        }
-
         $nodes = is_array($document) ? array_values($document) : [];
         $byId = Sets::bardPositionsById($nodes);
 
         foreach ($patches as $id => $patch) {
-            $id = (string) $id;
-
-            if (! isset($byId[$id]) && $patch !== null && (! is_array($patch) || array_is_list($patch) && $patch !== [])) {
+            if (! isset($byId[(string) $id]) && $patch !== null && (! is_array($patch) || array_is_list($patch) && $patch !== [])) {
                 throw new ToolException("{$path} must be a list of ProseMirror nodes, an HTML string, or an object keyed by set id");
             }
+        }
 
+        if (is_string($document) && $document !== '') {
+            throw new ToolException("{$path} is stored as HTML, so its sets have no ids — send the whole {$path}");
+        }
+
+        foreach ($patches as $id => $patch) {
+            $id = (string) $id;
             $index = Sets::find($field, $nodes, $byId, $id, $path);
 
             if ($patch === null) {

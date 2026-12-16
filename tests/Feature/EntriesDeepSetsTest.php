@@ -349,3 +349,24 @@ it('tells how to merge into a set of a long bard field in its preview note', fun
     expect(deepGetPayload(['id' => $entry->id()])['data']['intro']['note'])
         ->toBe('NOT writable — the update tool merges into one set with {"intro": {"<id>": {...}}}, the ids under sets; fetch the whole field with entries_get fields: ["intro"] to change its text');
 });
+
+it('gives the shape error for a document or a node sent as an object, whatever its key order or the stored text', function () {
+    Fixtures::site();
+    $shapeError = 'intro must be a list of ProseMirror nodes, an HTML string, or an object keyed by set id';
+
+    updateDeep(makeDeepPage(), ['intro' => ['attrs' => ['id' => 'call0001', 'values' => ['type' => 'callout']], 'type' => 'set']])
+        ->assertHasErrors([$shapeError]);
+
+    updateDeep(makeDeepPage(['intro' => '<p>Hello.</p>']), ['intro' => ['type' => 'doc', 'content' => [paragraph('Whole.')]]])
+        ->assertHasErrors([$shapeError]);
+});
+
+it('keeps the plain preview for a long bard field that stores no set with an id', function () {
+    Fixtures::site();
+    $entry = makeDeepPage(['intro' => [paragraph(str_repeat('Words and more words. ', 40))]]);
+
+    $intro = deepGetPayload(['id' => $entry->id()])['data']['intro'];
+
+    expect($intro)->not->toHaveKey('sets')
+        ->and($intro['note'])->toBe('NOT writable — fetch raw field before editing: entries_get with fields: ["intro"]');
+});

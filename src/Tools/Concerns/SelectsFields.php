@@ -139,9 +139,21 @@ trait SelectsFields
                 continue;
             }
 
+            $bardSets = $rawFormat && Sets::bardWithSets($field) && is_array($raw) ? $this->bardSets($raw) : [];
+
             $data[$handle] = match (true) {
                 $field && Sets::indexed($field) => $this->setIndex($field, $this->decoded($raw)),
-                $rawFormat && Sets::bardWithSets($field) && is_array($raw) => $this->bardSetsPreview((string) $handle, $raw),
+                $bardSets !== [] => [
+                    '__preview' => $this->preview($raw, true),
+                    'truncated' => true,
+                    'sets' => $bardSets,
+                    'note' => sprintf(
+                        'NOT writable — the update tool merges into one set with {"%s": {"<id>": {...}}}, the ids under sets; fetch the whole field with %s fields: ["%s"] to change its text',
+                        $handle,
+                        $this->name(),
+                        $handle,
+                    ),
+                ],
                 default => [
                     '__preview' => $this->preview($raw, $richText),
                     'truncated' => true,
@@ -165,9 +177,9 @@ trait SelectsFields
 
     /**
      * @param  array<array-key, mixed>  $nodes
-     * @return array<string, mixed>
+     * @return list<array<string, mixed>>
      */
-    private function bardSetsPreview(string $handle, array $nodes): array
+    private function bardSets(array $nodes): array
     {
         $sets = [];
 
@@ -189,17 +201,7 @@ trait SelectsFields
             $sets[] = $set;
         }
 
-        return [
-            '__preview' => $this->preview($nodes, true),
-            'truncated' => true,
-            'sets' => $sets,
-            'note' => sprintf(
-                'NOT writable — the update tool merges into one set with {"%s": {"<id>": {...}}}, the ids under sets; fetch the whole field with %s fields: ["%s"] to change its text',
-                $handle,
-                $this->name(),
-                $handle,
-            ),
-        ];
+        return $sets;
     }
 
     /**
