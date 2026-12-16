@@ -8,6 +8,8 @@ explicitly. [UPGRADE.md](UPGRADE.md) covers the steps an upgrade needs.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-16
+
 ### Added
 
 - **Bard sets are addressed by id.** `entries_update`, `terms_update` and
@@ -1354,7 +1356,8 @@ Initial release.
   and working-copy files on disk as orphans — the Control Panel behaves the
   same way.
 
-[Unreleased]: https://github.com/danielgnh/statamic-mcp/compare/v1.3.2...HEAD
+[Unreleased]: https://github.com/danielgnh/statamic-mcp/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/danielgnh/statamic-mcp/compare/v1.3.2...v1.4.0
 [1.3.2]: https://github.com/danielgnh/statamic-mcp/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/danielgnh/statamic-mcp/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/danielgnh/statamic-mcp/compare/v1.2.0...v1.3.0
