@@ -116,7 +116,7 @@ class EntriesGet extends Tool
         }
 
         $data = $this->withSelectedSets($data, $selectedSets, $blueprint);
-        $data = $this->withPreviews($data, $blueprint, $requestedFields);
+        $data = $this->withPreviews($data, $blueprint, $requestedFields, $format === 'raw');
 
         $response = [
             'id' => $entry->id(),

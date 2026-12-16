@@ -148,10 +148,12 @@ trait ValidatesBlueprintData
                 $segment = $segments[$i];
                 $lookup[] = $segment;
 
-                // A Bard set's values sit at <index>.attrs.values, its id at <index>.attrs.id.
-                if (ctype_digit($segment) && array_slice($segments, $i + 1, 2) === ['attrs', 'values']
-                    && is_string($id = data_get($values, implode('.', [...$lookup, 'attrs', 'id']))) && $id !== '') {
-                    $named[] = $id;
+                $bardSetId = ctype_digit($segment) && array_slice($segments, $i + 1, 2) === ['attrs', 'values']
+                    ? data_get($values, implode('.', [...$lookup, 'attrs', 'id']))
+                    : null;
+
+                if (is_string($bardSetId) && $bardSetId !== '') {
+                    $named[] = $bardSetId;
                     $lookup[] = 'attrs';
                     $lookup[] = 'values';
                     $i += 2;

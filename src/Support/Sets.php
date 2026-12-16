@@ -56,21 +56,11 @@ class Sets
         return ($fieldtype instanceof Replicator || $fieldtype instanceof Grid) && ! $fieldtype instanceof Bard;
     }
 
-    /**
-     * A Bard field with sets, whose sets are addressed by the id in their
-     * node's attrs. Kept apart from addressable(): a list sent to a Bard
-     * field is its whole document, never a list of sets to merge.
-     */
-    public static function bard(?Field $field): bool
+    public static function bardWithSets(?Field $field): bool
     {
         return $field?->fieldtype() instanceof Bard && filled($field->get('sets'));
     }
 
-    /**
-     * An object keyed by set id. A ProseMirror document or node sent whole,
-     * {"type": "doc", ...}, carries its type as a string and is left to the
-     * field's shape check.
-     */
     public static function isSetPatchMap(mixed $patch): bool
     {
         return is_array($patch) && $patch !== [] && ! array_is_list($patch)
@@ -87,136 +77,6 @@ class Sets
             array_map(fn (mixed $node) => is_array($node) && ($node['type'] ?? null) === 'set' ? $node : null, $nodes),
             'attrs.id',
         );
-    }
-
-    /**
-     * Where the sets nested inside these sets that carry this id are: each
-     * route is the ids and field handles from one of these sets down to the
-     * set itself, the path a patch takes to reach it. A set without an id,
-     * a Group, whose patch replaces it whole, and data the blueprint no
-     * longer describes cannot be passed through: the routes below them are
-     * not reachable, but still count, so that an id is never taken as unique
-     * by mistake.
-     *
-     * @param  array<int, mixed>  $sets
-     * @return list<array{steps: list<string>, reachable: bool}>
-     */
-    public static function nestedRoutes(Field $field, array $sets, string $id): array
-    {
-        $bard = self::bard($field);
-        $routes = [];
-
-        foreach ($sets as $set) {
-            if (! is_array($set) || ($bard && ($set['type'] ?? null) !== 'set')) {
-                continue;
-            }
-
-            $values = $bard ? data_get($set, 'attrs.values') : $set;
-            $setId = data_get($set, $bard ? 'attrs.id' : self::idHandle());
-
-            if (! is_array($values)) {
-                continue;
-            }
-
-            $passable = is_scalar($setId) && ! in_array((string) $setId, ['', '0'], true);
-            $step = $passable ? (string) $setId : '(a set without an id)';
-
-            foreach (self::routesIn(self::fieldsOf($field, $values), $values, $id) as $route) {
-                $routes[] = ['steps' => [$step, ...$route['steps']], 'reachable' => $passable && $route['reachable']];
-            }
-        }
-
-        return $routes;
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $values
-     * @return list<array{steps: list<string>, reachable: bool}>
-     */
-    private static function routesIn(Fields $fields, array $values, string $id): array
-    {
-        $routes = [];
-
-        foreach ($fields->all() as $handle => $child) {
-            $children = $values[$handle] ?? null;
-            $fieldtype = $child->fieldtype();
-
-            if ($fieldtype instanceof Group && is_array($children)) {
-                foreach (self::routesIn($fieldtype->fields(), $children, $id) as $route) {
-                    $routes[] = ['steps' => [(string) $handle, ...$route['steps']], 'reachable' => false];
-                }
-
-                continue;
-            }
-
-            if (! is_array($children)) {
-                continue;
-            }
-
-            if (! array_is_list($children) || ! self::addressable($child) && ! self::bard($child)) {
-                foreach (self::strayRoutes($children, $id) as $steps) {
-                    $routes[] = ['steps' => [(string) $handle, ...$steps], 'reachable' => false];
-                }
-
-                continue;
-            }
-
-            $positions = self::bard($child) ? self::bardPositionsById($children) : self::positionsById($children, self::idHandle());
-
-            foreach ($positions[$id] ?? [] as $ignored) {
-                $routes[] = ['steps' => [(string) $handle, $id], 'reachable' => true];
-            }
-
-            foreach (self::nestedRoutes($child, $children, $id) as $route) {
-                $routes[] = ['steps' => [(string) $handle, ...$route['steps']], 'reachable' => $route['reachable']];
-            }
-        }
-
-        foreach ($values as $handle => $value) {
-            if (is_array($value) && ! $fields->has((string) $handle)) {
-                foreach (self::strayRoutes($value, $id) as $steps) {
-                    $routes[] = ['steps' => [(string) $handle, ...$steps], 'reachable' => false];
-                }
-            }
-        }
-
-        return $routes;
-    }
-
-    /**
-     * Where the sets that carry this id are in data no field describes as
-     * sets: a set whose type or field the blueprint has since dropped or
-     * changed. Sets and rows are always items of a list, so an object that
-     * merely has an id, such as a node's attrs, is not taken for one.
-     *
-     * @param  array<array-key, mixed>  $data
-     * @return list<list<string>>
-     */
-    private static function strayRoutes(array $data, string $id): array
-    {
-        $routes = [];
-        $list = array_is_list($data);
-
-        foreach ($data as $key => $node) {
-            if (! is_array($node)) {
-                continue;
-            }
-
-            $bardSet = ($node['type'] ?? null) === 'set' && is_array($node['attrs'] ?? null);
-            $nodeId = ! $list ? null : ($bardSet ? ($node['attrs']['id'] ?? null) : ($node[self::idHandle()] ?? null));
-            $inner = $bardSet ? ($node['attrs']['values'] ?? null) : $node;
-            $step = is_scalar($nodeId) ? (string) $nodeId : (string) $key;
-
-            if ($step === $id && is_scalar($nodeId)) {
-                $routes[] = [$id];
-            }
-
-            foreach (is_array($inner) ? self::strayRoutes($inner, $id) : [] as $steps) {
-                $routes[] = [$step, ...$steps];
-            }
-        }
-
-        return $routes;
     }
 
     public static function indexed(Field $field): bool
@@ -361,7 +221,7 @@ class Sets
         $noun = self::noun($field);
         $idHandle = self::idHandle();
 
-        $bard = self::bard($field);
+        $bard = self::bardWithSets($field);
         $idKey = $bard ? 'attrs.id' : $idHandle;
         $typeKey = $bard ? 'attrs.values.type' : 'type';
 

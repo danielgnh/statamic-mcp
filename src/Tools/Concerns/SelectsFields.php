@@ -113,7 +113,7 @@ trait SelectsFields
      * @param  list<string>  $requestedFields
      * @return array<string, mixed>
      */
-    private function withPreviews(array $data, Blueprint $blueprint, array $requestedFields): array
+    private function withPreviews(array $data, Blueprint $blueprint, array $requestedFields, bool $rawFormat): array
     {
         foreach ($data as $handle => $value) {
             if (in_array($handle, $requestedFields, true)) {
@@ -145,7 +145,7 @@ trait SelectsFields
                     '__preview' => $this->preview($raw, $richText),
                     'truncated' => true,
                     'note' => sprintf('NOT writable — fetch raw field before editing: %s with fields: ["%s"]', $this->name(), $handle),
-                    ...($field && Sets::bard($field) && is_array($raw) ? ['sets' => $this->bardSetIds($raw)] : []),
+                    ...($rawFormat && $field && Sets::bardWithSets($field) && is_array($raw) ? ['sets' => $this->bardSetIds($raw)] : []),
                 ];
         }
 
@@ -163,8 +163,6 @@ trait SelectsFields
     }
 
     /**
-     * The sets of a Bard document, each by the id an update merges into.
-     *
      * @param  array<array-key, mixed>  $nodes
      * @return list<array<string, mixed>>
      */

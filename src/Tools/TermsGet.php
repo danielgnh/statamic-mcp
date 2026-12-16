@@ -114,7 +114,7 @@ class TermsGet extends Tool
         }
 
         $data = $this->withSelectedSets($data, $selectedSets, $blueprint);
-        $response['data'] = $this->withPreviews($data, $blueprint, $requestedFields);
+        $response['data'] = $this->withPreviews($data, $blueprint, $requestedFields, $format === 'raw');
 
         if ($inherited !== null) {
             if ($requestedFields !== []) {
@@ -124,7 +124,7 @@ class TermsGet extends Tool
             $inherited = $this->withSelectedSets($inherited, $selectedSets, $blueprint);
 
             $response['origin_site'] = $originSite;
-            $response['inherited'] = $this->withPreviews($inherited, $blueprint, $requestedFields);
+            $response['inherited'] = $this->withPreviews($inherited, $blueprint, $requestedFields, $format === 'raw');
             $response['note'] = "data = this site's local overrides (the round-trippable shape for terms_update with site '{$site}'); inherited = values coming from the origin site (the taxonomy's first configured site)";
         }
 

@@ -224,85 +224,16 @@ it('saves nothing when a bard set patch changes nothing', function () {
         ->assertSee('no-op');
 });
 
-it('finds a set nested in another set by its id alone', function () {
+it('names a bard set nested in another set by its path of ids in its errors', function () {
     Fixtures::site();
     $entry = makeDeepPage();
+    $patch = fn (array $set) => ['blocks' => ['cols0001' => ['sections' => ['text0002' => ['body' => ['img00002' => $set]]]]]];
 
-    updateDeep($entry, ['blocks' => ['text0003' => ['heading' => 'Sell fast']]])->assertOk();
-
-    expect(storedDeep($entry, 'blocks.1.sections.1.heading'))->toBe('Sell fast')
-        ->and(storedDeep($entry, 'blocks.1.sections.0.heading'))->toBe('Buy')
-        ->and(storedDeep($entry, 'blocks.1.heading'))->toBe('Services');
-});
-
-it('finds a bard set nested in another set by its id alone, and removes one with null', function () {
-    Fixtures::site();
-    $entry = makeDeepPage();
-
-    updateDeep($entry, ['blocks' => ['img00002' => ['alt' => 'A garden']]])->assertOk();
-
-    expect(storedDeep($entry, 'blocks.1.sections.0.body.1'))->toBe(bardSet('img00002', 'image', ['alt' => 'A garden']));
-
-    updateDeep($entry, ['blocks' => ['img00002' => null]])->assertOk();
-
-    expect(storedDeep($entry, 'blocks.1.sections.0.body'))->toBe([paragraph('Find a home.')]);
-});
-
-it('names the path of a nested set in its errors', function () {
-    Fixtures::site();
-    $entry = makeDeepPage();
-
-    updateDeep($entry, ['blocks' => ['img00002' => ['alt' => null]]])
+    updateDeep($entry, $patch(['alt' => null]))
         ->assertHasErrors(['blocks.cols0001.sections.text0002.body.img00002.alt']);
 
-    updateDeep($entry, ['blocks' => ['img00002' => ['type' => 'buttons']]])
+    updateDeep($entry, $patch(['type' => 'buttons']))
         ->assertHasErrors(['blocks.cols0001.sections.text0002.body.img00002 is a image set']);
-});
-
-it('prefers a set of the addressed field over a nested one with the same id', function () {
-    Fixtures::site();
-    $blocks = deepBlocks();
-    $blocks[1]['sections'][1]['id'] = 'text0001';
-    $entry = makeDeepPage(['blocks' => $blocks]);
-
-    updateDeep($entry, ['blocks' => ['text0001' => ['heading' => 'Top']]])->assertOk();
-
-    expect(storedDeep($entry, 'blocks.0.heading'))->toBe('Top')
-        ->and(storedDeep($entry, 'blocks.1.sections.1.heading'))->toBe('Sell');
-});
-
-it('refuses an id that several nested sets share, listing where they are', function () {
-    Fixtures::site();
-    $blocks = deepBlocks();
-    $blocks[1]['sections'][1]['body'][] = bardSet('img00001', 'image', ['alt' => 'Twin']);
-    $entry = makeDeepPage(['blocks' => $blocks]);
-
-    updateDeep($entry, ['blocks' => ['img00001' => ['alt' => 'x']]])
-        ->assertHasErrors(["id 'img00001' is shared by 2 sets nested in blocks: blocks.text0001.body.img00001, blocks.cols0001.sections.text0003.body.img00001 — address one by its path"]);
-});
-
-it('counts a nested set under a set without an id, so a shared id is never taken as unique', function () {
-    Fixtures::site();
-    $blocks = deepBlocks();
-    $twin = $blocks[0];
-    unset($twin['id']);
-    $blocks[] = $twin;
-    $entry = makeDeepPage(['blocks' => $blocks]);
-
-    updateDeep($entry, ['blocks' => ['img00001' => ['alt' => 'Which']]])
-        ->assertHasErrors(["id 'img00001' is shared by 2 sets nested in blocks: blocks.text0001.body.img00001, blocks.(a set without an id).body.img00001 — their paths do not tell them apart, so send the whole blocks"]);
-
-    expect(storedDeep($entry, 'blocks.0.body.1.attrs.values.alt'))->toBe('Our office');
-});
-
-it('does not offer the same path twice when the sets holding a shared id share their id too', function () {
-    Fixtures::site();
-    $blocks = deepBlocks();
-    $blocks[] = $blocks[1];
-    $entry = makeDeepPage(['blocks' => $blocks]);
-
-    updateDeep($entry, ['blocks' => ['img00002' => ['alt' => 'x']]])
-        ->assertHasErrors(["id 'img00002' is shared by 2 sets nested in blocks: blocks.cols0001.sections.text0002.body.img00002, blocks.cols0001.sections.text0002.body.img00002 — their paths do not tell them apart, so send the whole blocks"]);
 });
 
 it('says what a bard set takes when it is sent something other than an object', function () {
@@ -311,14 +242,6 @@ it('says what a bard set takes when it is sent something other than an object', 
 
     updateDeep($entry, ['intro' => ['call0001' => 'oops']])
         ->assertHasErrors(['intro.call0001 must be an object of field values to merge into that set, or null to remove it']);
-});
-
-it('still lists the sets of the field when an id is found nowhere', function () {
-    Fixtures::site();
-    $entry = makeDeepPage();
-
-    updateDeep($entry, ['blocks' => ['nope0001' => ['heading' => 'x']]])
-        ->assertHasErrors(["no set with id 'nope0001' in blocks — existing sets: text0001 (text), cols0001 (columns)"]);
 });
 
 it('lists the sets of a long bard field in its preview, so they can be addressed without fetching the text', function () {
@@ -339,56 +262,12 @@ it('lists the sets of a long bard field in its preview, so they can be addressed
         ]);
 });
 
-it('counts a nested set inside a group, which no path passes through, so a shared id is never taken as unique', function () {
-    Fixtures::site();
-    tap(Collection::make('boxed')->title('Boxed')->sites(Site::all()->map->handle()->values()->all())->routes('/boxed/{slug}'))->save();
-    $item = ['fields' => [['handle' => 'label', 'field' => ['type' => 'text']]]];
-    $inner = ['type' => 'replicator', 'sets' => ['main' => ['sets' => ['item' => $item]]]];
-    Blueprint::makeFromFields([
-        'title' => ['type' => 'text'],
-        'blocks' => ['type' => 'replicator', 'sets' => ['main' => ['sets' => [
-            'wrap' => ['fields' => [
-                ['handle' => 'inner', 'field' => $inner],
-                ['handle' => 'box', 'field' => ['type' => 'group', 'fields' => [['handle' => 'inner', 'field' => $inner]]]],
-            ]],
-        ]]]],
-    ])->setHandle('boxed')->setNamespace('collections.boxed')->save();
-    $item = fn (string $label) => ['id' => 'item0001', 'type' => 'item', 'enabled' => true, 'label' => $label];
-    $entry = tap(Entry::make()->collection('boxed')->slug('p')->data(['title' => 'P', 'blocks' => [
-        ['id' => 'wrap0001', 'type' => 'wrap', 'enabled' => true, 'inner' => [$item('Loose')], 'box' => ['inner' => [$item('Boxed')]]],
-    ]]))->save();
-
-    Server::actingAs(Fixtures::makeUser('edit boxed entries'))
-        ->tool(EntriesUpdate::class, ['id' => $entry->id(), 'data' => ['blocks' => ['item0001' => ['label' => 'Which']]]])
-        ->assertHasErrors(["id 'item0001' is shared by 2 sets nested in blocks: blocks.wrap0001.inner.item0001, blocks.wrap0001.box.inner.item0001 — their paths do not tell them apart, so send the whole blocks"]);
-
-    expect(data_get(Entry::find($entry->id())->get('blocks'), '0.inner.0.label'))->toBe('Loose');
-});
-
 it('keeps the shape error for an object of text sent to a bard field with sets', function () {
     Fixtures::site();
     $entry = makeDeepPage();
 
     updateDeep($entry, ['intro' => ['text' => 'Hello']])
         ->assertHasErrors(['intro must be a list of ProseMirror nodes, an HTML string, or an object keyed by set id']);
-});
-
-it('counts a nested set in data the blueprint no longer describes, so a shared id is never taken as unique', function () {
-    Fixtures::site();
-    $blocks = deepBlocks();
-    $blocks[0]['old_body'] = [bardSet('img00002', 'image', ['alt' => 'Old'])];
-    $blocks[] = ['id' => 'old00001', 'type' => 'legacy', 'enabled' => true, 'items' => [
-        ['id' => 'text0003', 'type' => 'text', 'heading' => 'Old'],
-    ]];
-    $entry = makeDeepPage(['blocks' => $blocks]);
-
-    updateDeep($entry, ['blocks' => ['img00002' => ['alt' => 'x']]])
-        ->assertHasErrors(["id 'img00002' is shared by 2 sets nested in blocks: blocks.text0001.old_body.img00002, blocks.cols0001.sections.text0002.body.img00002 — their paths do not tell them apart, so send the whole blocks"]);
-
-    updateDeep($entry, ['blocks' => ['text0003' => ['heading' => 'x']]])
-        ->assertHasErrors(["id 'text0003' is shared by 2 sets nested in blocks: blocks.cols0001.sections.text0003, blocks.old00001.items.text0003 — their paths do not tell them apart, so send the whole blocks"]);
-
-    expect(storedDeep($entry, 'blocks.1.sections.1.heading'))->toBe('Sell');
 });
 
 it('keeps the shape error for a document part sent to a bard field with sets', function () {
@@ -399,24 +278,45 @@ it('keeps the shape error for a document part sent to a bard field with sets', f
         ->assertHasErrors(['intro must be a list of ProseMirror nodes, an HTML string, or an object keyed by set id']);
 });
 
-it('counts a nested set left in a field whose type has changed', function () {
+it('leaves a prosemirror document object to the shape check instead of reading its keys as set ids', function () {
     Fixtures::site();
-    $blocks = deepBlocks();
-    $blocks[0]['heading'] = [bardSet('img00002', 'image', ['alt' => 'Old'])];
-    $entry = makeDeepPage(['blocks' => $blocks]);
+    $entry = makeDeepPage();
 
-    updateDeep($entry, ['blocks' => ['img00002' => ['alt' => 'x']]])
-        ->assertHasErrors(["id 'img00002' is shared by 2 sets nested in blocks: blocks.text0001.heading.img00002, blocks.cols0001.sections.text0002.body.img00002 — their paths do not tell them apart, so send the whole blocks"]);
+    updateDeep($entry, ['intro' => ['type' => 'doc', 'content' => [paragraph('Whole.')]]])
+        ->assertHasErrors(['intro must be a list of ProseMirror nodes, or an HTML string']);
 });
 
-it('does not take an object that merely has an id, in data no field describes, for a set', function () {
+it('refuses an empty object sent to a bard field with sets instead of clearing its text', function () {
     Fixtures::site();
-    $blocks = deepBlocks();
-    $blocks[0]['old_body'] = [['type' => 'paragraph', 'attrs' => ['id' => 'img00002'], 'content' => []]];
-    $blocks[0]['old_meta'] = ['ref' => ['id' => 'img00002', 'label' => 'Jump']];
-    $entry = makeDeepPage(['blocks' => $blocks]);
+    $entry = makeDeepPage();
 
-    updateDeep($entry, ['blocks' => ['img00002' => ['alt' => 'x']]])->assertOk();
+    updateDeep($entry, ['intro' => []])
+        ->assertHasErrors(['intro is empty — send null to clear the field, the whole document to replace it, or an object keyed by set id to merge']);
 
-    expect(storedDeep($entry, 'blocks.1.sections.0.body.1.attrs.values.alt'))->toBe('x');
+    updateDeep($entry, ['blocks' => ['text0001' => ['body' => []]]])
+        ->assertHasErrors(['blocks.text0001.body is empty']);
+
+    expect(storedDeep($entry, 'intro'))->toBe([paragraph('Hello.'), bardSet('call0001', 'callout', ['text' => 'Open today'])])
+        ->and(storedDeep($entry, 'blocks.0.body.1'))->toBe(bardSet('img00001', 'image', ['alt' => 'Our office']));
+});
+
+it('points a bard preview sent back at the whole field, never at a set selector', function () {
+    Fixtures::site();
+    $entry = makeDeepPage(['intro' => [paragraph(str_repeat('Words and more words. ', 40)), bardSet('call0001', 'callout', ['text' => 'Open today'])]]);
+
+    $preview = deepGetPayload(['id' => $entry->id()])['data']['intro'];
+
+    updateDeep($entry, ['intro' => $preview])
+        ->assertHasErrors(['field intro is a truncated preview object from entries_get, not raw content — fetch the raw value first (entries_get with fields: ["intro"]) and send that back'])
+        ->assertDontSee('intro.<id>');
+});
+
+it('lists the sets of a long bard field only in the raw format, whose ids an update takes', function () {
+    Fixtures::site();
+    $entry = makeDeepPage(['intro' => [paragraph(str_repeat('Words and more words. ', 40)), bardSet('call0001', 'callout', ['text' => 'Open today'])]]);
+
+    $intro = deepGetPayload(['id' => $entry->id(), 'format' => 'augmented'])['data']['intro'];
+
+    expect($intro['truncated'] ?? null)->toBeTrue()
+        ->and($intro)->not->toHaveKey('sets');
 });

@@ -33,7 +33,7 @@ trait ComparesPatchData
                 continue;
             }
 
-            if (array_key_exists('sets', $value)) {
+            if ($this->isSetIndex($value)) {
                 throw new ToolException(sprintf(
                     'field %s is the index of its sets from %s, not raw content — fetch one set with fields: ["%s.<id>"] and merge it back as {"%s": {"<id>": {...}}}, or fetch the whole field with fields: ["%s"]',
                     $handle,
@@ -58,5 +58,13 @@ trait ComparesPatchData
                     $getTool,
                 ));
         }
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $value
+     */
+    private function isSetIndex(array $value): bool
+    {
+        return is_array($first = $value['sets'][0] ?? null) && array_key_exists('preview', $first);
     }
 }

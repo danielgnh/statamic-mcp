@@ -374,43 +374,6 @@ it('merges into one set of a replicator variable by id', function () {
         ->assertHasErrors(["no set with id 'nope0000' in footer_blocks — existing sets: link0001 (links), link0002 (links)"]);
 });
 
-it('finds a set nested in a set of a replicator variable by its id alone', function () {
-    Fixtures::site();
-    Fixtures::settings();
-
-    Blueprint::makeFromFields([
-        'site_name' => ['type' => 'text'],
-        'footer_blocks' => ['type' => 'replicator', 'sets' => ['main' => ['sets' => [
-            'column' => ['fields' => [
-                ['handle' => 'heading', 'field' => ['type' => 'text']],
-                ['handle' => 'links', 'field' => ['type' => 'replicator', 'sets' => ['main' => ['sets' => [
-                    'link' => ['fields' => [['handle' => 'label', 'field' => ['type' => 'text']]]],
-                ]]]]],
-            ]],
-        ]]]],
-    ])->setHandle('settings')->setNamespace('globals')->save();
-
-    GlobalSet::findByHandle('settings')->in('en')->data([
-        'site_name' => 'Acme',
-        'footer_blocks' => [
-            ['id' => 'colm0001', 'type' => 'column', 'enabled' => true, 'heading' => 'Company', 'links' => [
-                ['id' => 'link0001', 'type' => 'link', 'enabled' => true, 'label' => 'About'],
-                ['id' => 'link0002', 'type' => 'link', 'enabled' => true, 'label' => 'Jobs'],
-            ]],
-        ],
-    ])->save();
-
-    Server::actingAs(Fixtures::makeUser('edit settings globals'))
-        ->tool(GlobalsUpdate::class, ['handle' => 'settings', 'data' => ['footer_blocks' => ['link0002' => ['label' => 'Careers']]]])
-        ->assertOk();
-
-    Stache::clear();
-
-    $column = GlobalSet::findByHandle('settings')->in('en')->get('footer_blocks')[0];
-
-    expect($column['heading'])->toBe('Company')
-        ->and(array_column($column['links'], 'label'))->toBe(['About', 'Careers']);
-});
 it('refuses a by-id patch on a set without a blueprint instead of storing it as is', function () {
     Fixtures::site();
 

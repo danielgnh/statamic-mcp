@@ -91,7 +91,11 @@ trait MergesSets
                 continue;
             }
 
-            if (Sets::bard($field) && Sets::isSetPatchMap($patch)) {
+            if ($patch === [] && Sets::bardWithSets($field)) {
+                throw new ToolException("{$at} is empty — send null to clear the field, the whole document to replace it, or an object keyed by set id to merge");
+            }
+
+            if (Sets::bardWithSets($field) && Sets::isSetPatchMap($patch)) {
                 $data[$handle] = $this->mergeBardSets($field, $patch, $current[$handle] ?? null, $at);
 
                 continue;
@@ -131,14 +135,6 @@ trait MergesSets
 
         foreach ($patches as $id => $patch) {
             $id = (string) $id;
-
-            if ($nested = $this->nestedPatch($field, $sets, $byId, $id, $patch, $path)) {
-                $sets = $this->mergeSets($field, $nested, $sets, $path);
-                $byId = Sets::positionsById($sets, $idHandle);
-
-                continue;
-            }
-
             $index = Sets::find($field, $sets, $byId, $id, $path);
 
             if ($patch === null) {
@@ -229,9 +225,6 @@ trait MergesSets
     }
 
     /**
-     * A Bard field sent as an object keyed by set id merges into those sets,
-     * the nodes of type set in its document, and leaves its text as stored.
-     *
      * @param  array<array-key, mixed>  $patches
      * @return list<mixed>
      */
@@ -246,13 +239,6 @@ trait MergesSets
 
         foreach ($patches as $id => $patch) {
             $id = (string) $id;
-
-            if ($nested = $this->nestedPatch($field, $nodes, $byId, $id, $patch, $path)) {
-                $nodes = $this->mergeBardSets($field, $nested, $nodes, $path);
-                $byId = Sets::bardPositionsById($nodes);
-
-                continue;
-            }
 
             if (! isset($byId[$id]) && $patch !== null && (! is_array($patch) || array_is_list($patch) && $patch !== [])) {
                 throw new ToolException("{$path} must be a list of ProseMirror nodes, an HTML string, or an object keyed by set id");
@@ -318,50 +304,5 @@ trait MergesSets
         $node['attrs']['values'] = $merged;
 
         return $node;
-    }
-
-    /**
-     * When an id names no set of the field itself, the one set nested
-     * somewhere inside its sets that carries it, as the patch that reaches
-     * it by path: the field's own sets always win, and an id that several
-     * nested sets share is refused with where each one is.
-     *
-     * @param  array<int, mixed>  $sets
-     * @param  array<array-key, list<int>>  $byId
-     * @return array<array-key, mixed>|null
-     */
-    private function nestedPatch(Field $field, array $sets, array $byId, string $id, mixed $patch, string $path): ?array
-    {
-        if (isset($byId[$id]) || in_array($id, ['', '0'], true)) {
-            return null;
-        }
-
-        $routes = Sets::nestedRoutes($field, $sets, $id);
-        $paths = array_map(fn (array $route): string => $path.'.'.implode('.', $route['steps']), $routes);
-
-        if (count($routes) > 1) {
-            $distinct = count(array_unique($paths)) === count($paths) && collect($routes)->every('reachable');
-
-            throw new ToolException(sprintf(
-                "id '%s' is shared by %d sets nested in %s: %s — %s",
-                $id,
-                count($routes),
-                $path,
-                implode(', ', $paths),
-                $distinct ? 'address one by its path' : "their paths do not tell them apart, so send the whole {$path}",
-            ));
-        }
-
-        if ($routes === [] || ! $routes[0]['reachable']) {
-            return null;
-        }
-
-        $nested = $patch;
-
-        foreach (array_reverse($routes[0]['steps']) as $step) {
-            $nested = [$step => $nested];
-        }
-
-        return $nested;
     }
 }
