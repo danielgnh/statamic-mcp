@@ -8,6 +8,8 @@ explicitly. [UPGRADE.md](UPGRADE.md) covers the steps an upgrade needs.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-16
+
 ### Added
 
 - **Bard sets are addressed by id.** `entries_update`, `terms_update` and
@@ -22,6 +24,13 @@ explicitly. [UPGRADE.md](UPGRADE.md) covers the steps an upgrade needs.
 - **`entries_get` and `terms_get` list the sets of a long Bard field** under
   `sets` in its preview, each with its `id`, `type`, and `enabled` when it is
   off, so a set can be changed without fetching the text.
+
+### Fixed
+
+- **An empty object no longer clears a Bard field with sets.** `{"body": {}}`
+  sent to `entries_update`, `terms_update` or `globals_update` used to save an
+  empty document. It is now refused, as it is for a Replicator; `null` clears
+  the field.
 
 ## [1.3.2] - 2026-12-01
 
@@ -1347,7 +1356,8 @@ Initial release.
   and working-copy files on disk as orphans — the Control Panel behaves the
   same way.
 
-[Unreleased]: https://github.com/danielgnh/statamic-mcp/compare/v1.3.2...HEAD
+[Unreleased]: https://github.com/danielgnh/statamic-mcp/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/danielgnh/statamic-mcp/compare/v1.3.2...v1.4.0
 [1.3.2]: https://github.com/danielgnh/statamic-mcp/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/danielgnh/statamic-mcp/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/danielgnh/statamic-mcp/compare/v1.2.0...v1.3.0
