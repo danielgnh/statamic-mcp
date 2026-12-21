@@ -254,6 +254,24 @@ it('requires the edit permission for the origin, with the author rule', function
         ->assertOk();
 });
 
+it('asks for the whole field when sent the index of its sets, because a new localization has no sets to merge into', function () {
+    Fixtures::multisite();
+    Fixtures::assetContainer('images');
+    Fixtures::landing();
+
+    $origin = tap(Entry::make()->collection('landing')->slug('home')->locale('en')->data(['title' => 'Home']))->save();
+
+    Server::actingAs(Fixtures::makeUser('edit landing entries', 'access en site', 'access de site'))
+        ->tool(EntriesLocalize::class, ['id' => $origin->id(), 'site' => 'de', 'data' => ['page_builder' => [
+            '__preview' => '1 set',
+            'truncated' => true,
+            'sets' => [['id' => 'text0001', 'type' => 'section_text_block', 'preview' => 'A long…']],
+        ]]])
+        ->assertHasErrors(['field page_builder is a truncated preview object from entries_get, not raw content — fetch the raw value first (entries_get with fields: ["page_builder"]) and send that back']);
+
+    expect($origin->in('de'))->toBeNull();
+});
+
 it('refuses a value of its own for a field that is not localizable', function () {
     Fixtures::multisite();
     Fixtures::tags();

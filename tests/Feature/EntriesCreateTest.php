@@ -3,9 +3,11 @@
 use Danielgnh\StatamicMcp\Server;
 use Danielgnh\StatamicMcp\Tests\Support\Fixtures;
 use Danielgnh\StatamicMcp\Tools\EntriesCreate;
+use Danielgnh\StatamicMcp\Tools\EntriesGet;
 use Danielgnh\StatamicMcp\Tools\EntriesUpdate;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
+use Laravel\Mcp\Request;
 use Statamic\Events\EntryCreating;
 use Statamic\Facades\Blueprint;
 use Statamic\Facades\Collection;
@@ -753,4 +755,84 @@ it('lists the sites of the collection under localizations, filled where propagat
     Server::actingAs($user)
         ->tool(EntriesCreate::class, ['collection' => 'blog', 'data' => ['title' => 'Alone']])
         ->assertHasErrors();
+});
+
+it('refuses the previews of another entry, which would replace the content they shorten', function (array $config, mixed $stored) {
+    Fixtures::site();
+
+    tap(Collection::make('notes')->title('Notes')->routes('/notes/{slug}'))->save();
+
+    Blueprint::makeFromFields([
+        'title' => ['type' => 'text', 'validate' => 'required'],
+        'body' => $config,
+    ])->setHandle('note')->setNamespace('collections.notes')->save();
+
+    $source = tap(Entry::make()->collection('notes')->slug('source')->data(['title' => 'Source', 'body' => $stored]))->save();
+
+    $user = Fixtures::makeUser('view notes entries', 'create notes entries');
+
+    $this->actingAs($user);
+
+    $read = fn (array $arguments) => json_decode((string) (new EntriesGet)->handle(new Request(['id' => $source->id(), ...$arguments]))->content(), true)['data'];
+
+    $preview = $read([]);
+
+    expect($preview['body'])->toHaveKey('__preview');
+
+    Server::actingAs($user)
+        ->tool(EntriesCreate::class, ['collection' => 'notes', 'slug' => 'copy', 'data' => $preview])
+        ->assertHasErrors(['field body is a truncated preview object from entries_get, not raw content — fetch the raw value first (entries_get with fields: ["body"]) and send that back']);
+
+    expect(Entry::query()->where('collection', 'notes')->count())->toBe(1);
+
+    Server::actingAs($user)
+        ->tool(EntriesCreate::class, ['collection' => 'notes', 'slug' => 'copy', 'data' => ['title' => 'Copy', ...$read(['fields' => ['body']])]])
+        ->assertOk();
+
+    expect(Entry::query()->where('collection', 'notes')->where('slug', 'copy')->first()->get('body'))->toEqual($stored);
+})->with([
+    'a long Markdown text' => [['type' => 'markdown'], str_repeat('A long paragraph. ', 60)],
+    'a long textarea' => [['type' => 'textarea'], trim(str_repeat('A long paragraph. ', 300))],
+    'a long Bard text' => [['type' => 'bard'], [
+        ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => trim(str_repeat('A long paragraph. ', 60))]]],
+    ]],
+    'a long Bard text with a set' => [
+        ['type' => 'bard', 'sets' => ['main' => ['sets' => ['callout' => ['fields' => [['handle' => 'text', 'field' => ['type' => 'text']]]]]]]],
+        [
+            ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => trim(str_repeat('A long paragraph. ', 60))]]],
+            ['type' => 'set', 'attrs' => ['id' => 'call0001', 'values' => ['type' => 'callout', 'text' => 'Note']]],
+        ],
+    ],
+    'the set index of a large Replicator' => [
+        ['type' => 'replicator', 'sets' => ['main' => ['sets' => ['text' => ['fields' => [['handle' => 'text', 'field' => ['type' => 'textarea']]]]]]]],
+        [['id' => 'text0001', 'type' => 'text', 'enabled' => true, 'text' => trim(str_repeat('A long paragraph. ', 300))]],
+    ],
+]);
+
+it('creates an entry whose own text mentions __preview', function () {
+    Fixtures::site();
+    Fixtures::assetContainer('images');
+    Fixtures::landing();
+
+    Server::actingAs(Fixtures::makeUser('create landing entries'))
+        ->tool(EntriesCreate::class, ['collection' => 'landing', 'data' => [
+            'title' => '__preview',
+            'page_builder' => [['type' => 'section_text_block', 'text' => '{"__preview": "3 sets", "truncated": true}']],
+        ]])
+        ->assertOk();
+
+    $entry = Entry::query()->where('collection', 'landing')->first();
+
+    expect($entry->get('title'))->toBe('__preview')
+        ->and($entry->get('page_builder')[0]['text'])->toBe('{"__preview": "3 sets", "truncated": true}');
+});
+
+it('checks the create permission before it looks at previews', function () {
+    Fixtures::site();
+    Fixtures::tags();
+    Fixtures::blog();
+
+    Server::actingAs(Fixtures::makeUser('view blog entries'))
+        ->tool(EntriesCreate::class, ['collection' => 'blog', 'data' => ['title' => 'Copy', 'content' => ['__preview' => 'A long…', 'truncated' => true]]])
+        ->assertHasErrors(["requires 'create blog entries'"]);
 });
