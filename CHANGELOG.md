@@ -23,6 +23,16 @@ explicitly. [UPGRADE.md](UPGRADE.md) covers the steps an upgrade needs.
   render. The error now names the field and how to fetch it whole, as in the
   update tools. `entries_localize`, sent the index of a large Replicator, also
   asks for the whole field now, instead of a merge by set id it can't do.
+- **Spam and unfinished submissions are labelled.** Since 6.44, Statamic can
+  store honeypot catches as spam and keep half-finished multi-page forms.
+  `submissions_list` and `submissions_get` returned both like real enquiries.
+  Each submission now has a `status`: `finalized`, `spam` or `partial`. The
+  list still includes all three, so an agent can find spam and remove it. The
+  count in `statamic_overview` covers finalized submissions only.
+- **Submissions name their site.** `submissions_list` told agents that
+  submissions are not per site. Statamic 6.44 stores the site a form was sent
+  from, and each submission now has it as `site`. On older Statamic versions
+  `status` and `site` are absent.
 
 ## [1.4.0] - 2026-12-16
 

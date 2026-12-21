@@ -5,6 +5,7 @@ use Danielgnh\StatamicMcp\Tests\Support\Fixtures;
 use Danielgnh\StatamicMcp\Tokens\TokenRepository;
 use Danielgnh\StatamicMcp\Tools\StatamicOverview;
 use Statamic\Facades\Collection;
+use Statamic\Facades\Form;
 use Statamic\Facades\Nav;
 
 it('returns sites, resources with capability flags, acting user, and server flags for a super', function () {
@@ -117,6 +118,22 @@ it('lists forms whose submissions the user may view, with their submission count
         ->assertOk()
         ->assertSee('"forms":[{"handle":"contact","title":"Contact","stores_submissions":true,"submissions":1},{"handle":"newsletter","title":"Newsletter","stores_submissions":false,"submissions":0}],"user"');
 });
+
+it('counts only finalized submissions, as the Control Panel does', function () {
+    Fixtures::site();
+    Fixtures::form();
+
+    Fixtures::submission('contact', ['name' => 'Ada'], '2026-09-20 09:00:00');
+    $spam = Fixtures::submission('contact', ['name' => 'Bot'], '2026-09-21 09:00:00');
+    Form::find('contact')->submission($spam)->markAsSpam()->save();
+    $partial = Fixtures::submission('contact', ['name' => 'Grace'], '2026-09-22 09:00:00');
+    Form::find('contact')->submission($partial)->asPartial()->save();
+
+    Server::actingAs(Fixtures::makeSuper())
+        ->tool(StatamicOverview::class, [])
+        ->assertOk()
+        ->assertSee('"stores_submissions":true,"submissions":1}');
+})->skip(fn () => ! Fixtures::submissionsHaveStatus(), 'Statamic stores no submission status before 6.44');
 
 it("lists every form for 'configure forms', the umbrella Statamic's form policy honors", function () {
     Fixtures::site();
