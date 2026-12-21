@@ -16,6 +16,13 @@ explicitly. [UPGRADE.md](UPGRADE.md) covers the steps an upgrade needs.
   with a success answer. They now refuse what the Control Panel refuses,
   inside sets, Grid rows and Groups too, and name the field. A blank string,
   which was saved as `0`, is refused as well; `null` clears the field.
+- **`entries_create` and `terms_create` refuse the previews `entries_get` and
+  `terms_get` return for long fields.** An agent that copied an entry or a term
+  by sending its data to the create tool stored the preview object in place of
+  the text, was told the create succeeded, and got a page that failed to
+  render. The error now names the field and how to fetch it whole, as in the
+  update tools. `entries_localize`, sent the index of a large Replicator, also
+  asks for the whole field now, instead of a merge by set id it can't do.
 
 ## [1.4.0] - 2026-12-16
 
