@@ -88,7 +88,7 @@ class EntriesLocalize extends Tool
 
         $data = (array) data_get($validated, 'data', []);
 
-        $this->rejectPreviewObjects($data, 'entries_get');
+        $this->rejectPreviewObjects($data, 'entries_get', mergesSets: false);
 
         $this->rejectAmbiguousDataKeys($data, $collection->dated());
 

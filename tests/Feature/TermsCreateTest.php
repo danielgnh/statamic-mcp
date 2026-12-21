@@ -3,8 +3,10 @@
 use Danielgnh\StatamicMcp\Server;
 use Danielgnh\StatamicMcp\Tests\Support\Fixtures;
 use Danielgnh\StatamicMcp\Tools\TermsCreate;
+use Danielgnh\StatamicMcp\Tools\TermsGet;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
+use Laravel\Mcp\Request;
 use Statamic\Events\TermCreating;
 use Statamic\Facades\Blueprint;
 use Statamic\Facades\Taxonomy;
@@ -245,3 +247,44 @@ it('creates a term whose set ids are unique and addressable', function () {
         ->and($ids[3])->toBe('keep0001')
         ->and(array_intersect($ids, ['same0001', '0']))->toBe([]);
 });
+
+it('refuses the previews of another term, which would go live in place of the content they shorten', function (array $config, mixed $stored) {
+    Fixtures::site();
+
+    tap(Taxonomy::make('topics')->title('Topics'))->save();
+
+    Blueprint::makeFromFields([
+        'title' => ['type' => 'text', 'validate' => 'required'],
+        'intro' => $config,
+    ])->setHandle('topic')->setNamespace('taxonomies.topics')->save();
+
+    Term::make()->taxonomy('topics')->slug('source')->data(['title' => 'Source', 'intro' => $stored])->save();
+
+    $user = Fixtures::makeUser('view topics terms', 'create topics terms');
+
+    $this->actingAs($user);
+
+    $read = fn (array $arguments) => json_decode((string) (new TermsGet)->handle(new Request(['id' => 'topics::source', ...$arguments]))->content(), true)['data'];
+
+    $preview = $read([]);
+
+    expect($preview['intro'])->toHaveKey('__preview');
+
+    Server::actingAs($user)
+        ->tool(TermsCreate::class, ['taxonomy' => 'topics', 'slug' => 'copy', 'data' => $preview])
+        ->assertHasErrors(['field intro is a truncated preview object from terms_get, not raw content — fetch the raw value first (terms_get with fields: ["intro"]) and send that back']);
+
+    expect(Term::find('topics::copy'))->toBeNull();
+
+    Server::actingAs($user)
+        ->tool(TermsCreate::class, ['taxonomy' => 'topics', 'slug' => 'copy', 'data' => ['title' => 'Copy', ...$read(['fields' => ['intro']])]])
+        ->assertOk();
+
+    expect(Term::find('topics::copy')->in('en')->get('intro'))->toEqual($stored);
+})->with([
+    'a long Markdown text' => [['type' => 'markdown'], str_repeat('A long paragraph. ', 60)],
+    'the set index of a large Replicator' => [
+        ['type' => 'replicator', 'sets' => ['main' => ['sets' => ['text' => ['fields' => [['handle' => 'text', 'field' => ['type' => 'textarea']]]]]]]],
+        [['id' => 'text0001', 'type' => 'text', 'enabled' => true, 'text' => trim(str_repeat('A long paragraph. ', 300))]],
+    ],
+]);
