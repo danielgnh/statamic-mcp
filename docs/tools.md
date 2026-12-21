@@ -75,7 +75,7 @@ To build a menu for new pages, create them with `entries_create`, passing `paren
 | `submissions_get` | One submission by form handle and id, with the same keys plus `cp_url`. The id is looked up within that form only. |
 | `submissions_delete` | Only registered when `deletes` is enabled. Removes the submission. Files it uploaded stay in their asset container, as when deleting in the CP. |
 
-Reading takes `view {form} form submissions` and deleting takes `delete {form} form submissions`. `configure forms` grants both on every form, which is how Statamic's own form policies read it. Nothing creates or edits a submission, because the Control Panel can't either: a submission is what a visitor sent through the front-end form, with its honeypot, validation, and emails. `statamic_overview` lists the forms you may read with `stores_submissions` (false on a form that only sends email) and the number of finalized submissions across all sites, and `blueprints_get` with `type: form` names the fields.
+Reading takes `view {form} form submissions` and deleting takes `delete {form} form submissions`. `configure forms` grants both on every form, which is how Statamic's own form policies read it. Nothing creates or edits a submission: it is what a visitor sent through the front-end form, with its honeypot, validation, and emails. On Statamic 6.44 or newer, a wrong `status` is corrected in the CP, with Mark as Spam or Mark as Not Spam. `statamic_overview` lists the forms you may read with `stores_submissions` (false on a form that only sends email) and the number of finalized submissions across all sites, and `blueprints_get` with `type: form` names the fields.
 
 ## Assets
 

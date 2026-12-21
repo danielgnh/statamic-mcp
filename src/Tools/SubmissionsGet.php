@@ -11,7 +11,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('submissions_get')]
-#[Description('Get one form submission by form handle and submission id (ids come from submissions_list or the Control Panel URL). Returns its date, status (finalized, spam, or partial) and site (both absent before Statamic 6.44), and full data keyed by field handle, plus cp_url. Nothing edits a submission, as in the Control Panel.')]
+#[Description('Get one form submission by form handle and submission id (ids come from submissions_list or the Control Panel URL). Returns its date, status (finalized, spam, or partial) and site (both absent before Statamic 6.44), and full data keyed by field handle, plus cp_url. No tool edits a submission; when status is wrong, a person marks it as spam or not spam in the Control Panel.')]
 #[IsReadOnly]
 class SubmissionsGet extends Tool
 {

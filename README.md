@@ -126,7 +126,7 @@ Any other large value, such as a synced `array` field, comes back as a short pre
 
 The server tells agents to call `statamic_overview` first. It lists the sites and resources the user can reach and what they may do in each. `blueprints_get` returns a blueprint's fields, the blocks of each page builder field, and a valid example payload. The four delete tools only exist when `deletes` is on, and `entries_localize` only on a multisite install.
 
-Form submissions are read-only, as they are in the Control Panel. `submissions_list` returns a form's submissions newest first with their data and, on Statamic 6.44 or newer, their status and site, so an agent can summarize a week of contact requests in one call, and `submissions_delete` removes spam or honors an erasure request. Nothing creates or edits a submission through MCP.
+Form submissions are read-only. `submissions_list` returns a form's submissions newest first with their data and, on Statamic 6.44 or newer, their status and site, so an agent can summarize a week of contact requests in one call, and `submissions_delete` removes spam or honors an erasure request. Nothing creates or edits a submission through MCP.
 
 [docs/tools.md](docs/tools.md) documents every tool, the upload limits, and how URL uploads block private network addresses.
 
