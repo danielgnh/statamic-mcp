@@ -19,6 +19,7 @@ use Statamic\Facades\Site;
 use Statamic\Facades\Stache;
 use Statamic\Facades\Taxonomy;
 use Statamic\Facades\User;
+use Statamic\Forms\Submission;
 
 class Fixtures
 {
@@ -327,6 +328,16 @@ class Fixtures
         $submission->save();
 
         return (string) $submission->id();
+    }
+
+    public static function submissionStatusAndSite(): string
+    {
+        return self::submissionsHaveStatus() ? '"status":"finalized","site":"en",' : '';
+    }
+
+    public static function submissionsHaveStatus(): bool
+    {
+        return method_exists(Submission::class, 'status');
     }
 
     /**
