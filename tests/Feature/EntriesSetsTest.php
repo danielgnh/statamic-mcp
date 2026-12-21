@@ -874,6 +874,37 @@ it('gives rows and sets that share an id their own when they come back unchanged
         ->and(uniqueSetIds($saved->get('facts')))->not->toContain('dupe0002');
 })->with(['with the id' => true, 'without the id' => false]);
 
+it('takes back rows that share an id as JSON returns them, with 5.0 as 5 and the keys in another order', function () {
+    Fixtures::site();
+
+    tap(Collection::make('sheets'))->save();
+
+    Blueprint::makeFromFields([
+        'title' => ['type' => 'text'],
+        'facts' => ['type' => 'grid', 'fields' => [
+            ['handle' => 'label', 'field' => ['type' => 'text']],
+            ['handle' => 'rating', 'field' => ['type' => 'float']],
+        ]],
+    ])->setHandle('sheet')->setNamespace('collections.sheets')->save();
+
+    $entry = tap(Entry::make()->collection('sheets')->slug('a')->data(['title' => 'A', 'facts' => [
+        ['id' => 'dupe0001', 'label' => 'Rooms', 'rating' => 5.0],
+        ['id' => 'dupe0001', 'label' => 'Baths', 'rating' => 4.5],
+    ]]))->save();
+
+    Server::actingAs(Fixtures::makeUser('edit sheets entries'))
+        ->tool(EntriesUpdate::class, ['id' => $entry->id(), 'data' => ['facts' => [
+            ['rating' => 5, 'label' => 'Rooms', 'id' => 'dupe0001'],
+            ['rating' => 4.5, 'label' => 'Baths', 'id' => 'dupe0001'],
+        ]]])
+        ->assertOk();
+
+    $saved = Entry::find($entry->id())->get('facts');
+
+    expect(array_column($saved, 'label'))->toBe(['Rooms', 'Baths'])
+        ->and(uniqueSetIds($saved))->toHaveCount(2)->not->toContain('dupe0001');
+});
+
 it('takes back sets that share an id when their type has no fields to leave out', function () {
     Fixtures::site();
 
