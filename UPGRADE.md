@@ -1,6 +1,6 @@
 # Upgrading
 
-## From 1.4.0
+## From 1.4.0 to 1.4.1
 
 If agents translate term slugs on a multisite, turn on **Localizable** for the
 slug field in the blueprint of each of those taxonomies (`localizable: true` in

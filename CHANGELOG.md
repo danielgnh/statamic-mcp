@@ -8,6 +8,8 @@ explicitly. [UPGRADE.md](UPGRADE.md) covers the steps an upgrade needs.
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-21
+
 ### Fixed
 
 - **A number written with separators or units is refused, not cut off.** The
@@ -36,9 +38,8 @@ explicitly. [UPGRADE.md](UPGRADE.md) covers the steps an upgrade needs.
 - **`terms_update` no longer stores a translated slug the Control Panel drops.**
   On a site other than the taxonomy's first one, a `slug` that differs from the
   first site's is refused unless the blueprint's slug field is
-  `localizable: true`. Statamic leaves that off by
-  default, and since 6.43 a Control Panel save then removed the slug and changed
-  the live URL back. Terms that already have such a slug can still be updated.
+  `localizable: true`. Statamic leaves that off by default, and since 6.43 a
+  Control Panel save then removed the slug and changed the live URL back. Terms that already have such a slug can still be updated.
   See [UPGRADE.md](UPGRADE.md) to keep translated term slugs.
 - **`entries_delete` no longer says revision files stay on disk.** Since
   Statamic 6.35, deleting an entry deletes its revisions and working copy with
@@ -1400,7 +1401,8 @@ Initial release.
   and working-copy files on disk as orphans — the Control Panel behaves the
   same way.
 
-[Unreleased]: https://github.com/danielgnh/statamic-mcp/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/danielgnh/statamic-mcp/compare/v1.4.1...HEAD
+[1.4.1]: https://github.com/danielgnh/statamic-mcp/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/danielgnh/statamic-mcp/compare/v1.3.2...v1.4.0
 [1.3.2]: https://github.com/danielgnh/statamic-mcp/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/danielgnh/statamic-mcp/compare/v1.3.0...v1.3.1
