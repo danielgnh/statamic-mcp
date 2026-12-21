@@ -107,8 +107,8 @@ class TermsUpdate extends Tool
         $newSlug = $slug === $localized->slug() ? $slug : $this->resolveSlug($slug);
         $slugChanged = $newSlug !== null && $newSlug !== $localized->slug();
 
-        if ($slugChanged && $localized->hasOrigin() && ! $blueprint->field('slug')?->isLocalizable()) {
-            throw new ToolException("slug is not localizable in blueprint '{$blueprint->handle()}', so the Control Panel locks it in site '{$site}' and a save there can drop a slug of its own — omit slug to update the other fields, or rename the term in site '{$defaultSite}'; to give each site its own slug, set localizable: true on the slug field in that blueprint");
+        if ($slugChanged && $localized->hasOrigin() && $newSlug !== $term->slug() && ! $blueprint->field('slug')?->isLocalizable()) {
+            throw new ToolException("slug is not localizable in blueprint '{$blueprint->handle()}', so the Control Panel locks it in site '{$site}' and a save there can drop a slug of its own — omit slug to update the other fields, pass '{$term->slug()}' to use the slug of site '{$defaultSite}', or rename the term in site '{$defaultSite}'; to give each site its own slug, set localizable: true on the slug field in that blueprint");
         }
 
         if ($slugChanged && Validator::make(['slug' => $newSlug], ['slug' => [new UniqueTermValue($taxonomyHandle, $term->id(), $site)]])->fails()) {

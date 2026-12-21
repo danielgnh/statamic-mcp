@@ -355,6 +355,32 @@ it('keeps a term that already has a localized slug editable when the slug is not
         ->toBe(['title' => 'Alpha DE', 'slug' => 'Alpha-DE', 'description' => 'Neu']);
 });
 
+it('lets a site that stores an old copy of the slug follow a rename when the slug is not localizable', function () {
+    Fixtures::multisite();
+    makeTopicsTaxonomy();
+    Taxonomy::findByHandle('topics')->sites(['en', 'de'])->save();
+
+    $term = Term::make()->taxonomy('topics')->slug('alpha')->data(['title' => 'Alpha']);
+    $term->in('de')->data(['title' => 'Alpha DE', 'slug' => 'alpha']);
+    $term->save();
+
+    $user = Fixtures::makeUser('edit topics terms', 'access en site', 'access de site');
+
+    Server::actingAs($user)
+        ->tool(TermsUpdate::class, ['id' => 'topics::alpha', 'data' => [], 'slug' => 'renamed'])
+        ->assertOk();
+
+    Server::actingAs($user)
+        ->tool(TermsUpdate::class, ['id' => 'topics::renamed', 'data' => [], 'slug' => 'other', 'site' => 'de'])
+        ->assertHasErrors(["pass 'renamed' to use the slug of site 'en'"]);
+
+    Server::actingAs($user)
+        ->tool(TermsUpdate::class, ['id' => 'topics::renamed', 'data' => [], 'slug' => 'renamed', 'site' => 'de'])
+        ->assertOk();
+
+    expect(Term::find('topics::renamed')->in('de')->slug())->toBe('renamed');
+});
+
 it('round-trips the terms_get bucket after a localized slug rename', function () {
     Fixtures::multisite();
     makeTopicsTaxonomy(['slug' => ['type' => 'slug', 'localizable' => true]]);
