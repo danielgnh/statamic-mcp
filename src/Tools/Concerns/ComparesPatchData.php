@@ -26,14 +26,14 @@ trait ComparesPatchData
     /**
      * @param  array<string, mixed>  $data
      */
-    protected function rejectPreviewObjects(array $data, string $getTool, bool $supportsFields = true): void
+    protected function rejectPreviewObjects(array $data, string $getTool, bool $supportsFields = true, bool $mergesSets = true): void
     {
         foreach ($data as $handle => $value) {
             if (! is_array($value) || ! array_key_exists('__preview', $value)) {
                 continue;
             }
 
-            if ($this->isSetIndex($value)) {
+            if ($mergesSets && $this->isSetIndex($value)) {
                 throw new ToolException(sprintf(
                     'field %s is the index of its sets from %s, not raw content — fetch one set with fields: ["%s.<id>"] and merge it back as {"%s": {"<id>": {...}}}, or fetch the whole field with fields: ["%s"]',
                     $handle,

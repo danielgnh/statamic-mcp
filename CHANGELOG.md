@@ -8,6 +8,15 @@ explicitly. [UPGRADE.md](UPGRADE.md) covers the steps an upgrade needs.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`entries_create` and `terms_create` refuse the previews `entries_get` and
+  `terms_get` return for long fields.** An agent that copied an entry or a term
+  by sending its data to the create tool stored the preview object in place of
+  the text, was told the create succeeded, and got a page that failed to
+  render. The error now names the field and how to fetch it whole, as in the
+  update tools.
+
 ## [1.4.0] - 2026-12-16
 
 ### Added
