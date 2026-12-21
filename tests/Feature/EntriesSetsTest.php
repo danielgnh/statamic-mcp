@@ -793,6 +793,45 @@ it('refuses a list item that leaves out what the rows sharing its id store, inst
     'one field of a row' => [[['id' => 'dupe0001', 'title' => 'Buy now'], ['id' => 'dupe0001', 'title' => 'Sell now'], ['id' => 'item0003']]],
 ]);
 
+it('refuses a changed row whose id is shared, even when another row with that id stores no more than it sends', function () {
+    Fixtures::site();
+    makeSectionsCollection();
+
+    $blocks = sectionBlocks();
+    $blocks[1]['items'] = [
+        ['id' => 'dupe0001', 'title' => 'Buy', 'text' => 'Homes'],
+        ['id' => 'dupe0001', 'title' => 'Sell'],
+    ];
+
+    $entry = tap(Entry::make()->collection('sections')->slug('home')->data(['title' => 'Home', 'blocks' => $blocks]))->save();
+
+    Server::actingAs(Fixtures::makeUser('edit sections entries'))
+        ->tool(EntriesUpdate::class, ['id' => $entry->id(), 'data' => ['blocks' => ['card0001' => ['items' => [
+            ['id' => 'dupe0001', 'title' => 'Buy now'],
+            ['id' => 'dupe0001', 'title' => 'Sell'],
+        ]]]]])
+        ->assertHasErrors(["id 'dupe0001' is shared by 2 rows in blocks.card0001.items"]);
+
+    expect(Entry::find($entry->id())->get('blocks'))->toBe($blocks);
+});
+
+it('refuses a set whose id is shared when it names its nested rows by id alone, because nothing merges them', function () {
+    Fixtures::site();
+    makeSectionsCollection();
+
+    $card = [...sectionBlocks()[1], 'id' => 'dupe0001'];
+    $blocks = [$card, $card];
+    $reordered = [...$card, 'items' => [['id' => 'item0002'], ['id' => 'item0001']]];
+
+    $entry = tap(Entry::make()->collection('sections')->slug('home')->data(['title' => 'Home', 'blocks' => $blocks]))->save();
+
+    Server::actingAs(Fixtures::makeUser('edit sections entries'))
+        ->tool(EntriesUpdate::class, ['id' => $entry->id(), 'data' => ['blocks' => [$reordered, $reordered]]])
+        ->assertHasErrors(["id 'dupe0001' is shared by 2 sets in blocks"]);
+
+    expect(Entry::find($entry->id())->get('blocks'))->toBe($blocks);
+});
+
 it('refuses a list item that leaves out what the sets sharing its id store, with and without a type', function (array $item) {
     Fixtures::site();
 
@@ -810,7 +849,7 @@ it('refuses a list item that leaves out what the sets sharing its id store, with
     'a hidden set that would show again' => [['id' => 'dupe0001', 'type' => 'section_text_block', 'text' => 'B']],
 ]);
 
-it('gives rows and sets that share an id their own when they come back complete, with the id or without it', function (bool $withId) {
+it('gives rows and sets that share an id their own when they come back unchanged, with the id or without it', function (bool $withId) {
     Fixtures::site();
 
     $sets = [textBlock('dupe0001', 'A'), textBlock('dupe0001', 'B'), textBlock('text0003', 'C')];

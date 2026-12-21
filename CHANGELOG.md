@@ -14,9 +14,9 @@ explicitly. [UPGRADE.md](UPGRADE.md) covers the steps an upgrade needs.
   Grid rows or Replicator sets had the same id, as after copying a block in
   the YAML, a list that named them by id alone, or with only some of their
   fields, saved them without the rest and reported success. `entries_update`,
-  `terms_update` and `globals_update` now refuse such an item and say how to
-  repair the field: send those rows complete and without their id, and each
-  gets its own.
+  `terms_update` and `globals_update` now refuse a changed item with a shared
+  id and say how to repair the field: send those rows complete and without
+  their id, and each gets its own.
 
 ## [1.4.0] - 2026-12-16
 
