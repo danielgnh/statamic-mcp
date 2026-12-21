@@ -12,7 +12,8 @@ explicitly. [UPGRADE.md](UPGRADE.md) covers the steps an upgrade needs.
 
 - **`entries_delete` no longer says revision files stay on disk.** Since
   Statamic 6.35, deleting an entry deletes its revisions and working copy with
-  it, so an agent could promise a copy to restore from that is gone.
+  it, so an agent could promise a copy to restore from that is gone. The
+  description now says they go with the entry.
 
 ## [1.4.0] - 2026-12-16
 
