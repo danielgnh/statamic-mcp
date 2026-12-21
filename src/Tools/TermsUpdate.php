@@ -17,7 +17,7 @@ use Statamic\Rules\UniqueTermValue;
 use Statamic\Support\Str;
 
 #[Name('terms_update')]
-#[Description("Update a taxonomy term with a shallow top-level-key merge of raw field data onto that site's local overrides (the terms_get raw shape) — nested structures are replaced wholesale; explicit null clears a field. A Replicator or Grid field takes an object keyed by set id that merges into just those sets, or a list of sets in their order where an item with a stored id merges into that set. A Bard field with sets also takes an object keyed by set id. A Bard, Markdown, text, or textarea field takes {\"find\": \"...\", \"replace\": \"...\"} to change one piece of its text, as in entries_update. A new set whose id is blank, 0, or shared with another new set gets a fresh id; terms_get shows the stored ids. With site, writes that site's localized data override, creating it transparently on first write. slug renames the term: on the default site this changes the term id (\"{taxonomy}::{slug}\") and moves the yaml file; on other sites it stores a localized slug override. An update that changes nothing is a no-op. Terms have no draft state — changes are live immediately. Never send augmented data.")]
+#[Description("Update a taxonomy term with a shallow top-level-key merge of raw field data onto that site's local overrides (the terms_get raw shape) — nested structures are replaced wholesale; explicit null clears a field. A Replicator or Grid field takes an object keyed by set id that merges into just those sets, or a list of sets in their order where an item with a stored id merges into that set. A Bard field with sets also takes an object keyed by set id. A Bard, Markdown, text, or textarea field takes {\"find\": \"...\", \"replace\": \"...\"} to change one piece of its text, as in entries_update. A new set whose id is blank, 0, or shared with another new set gets a fresh id; terms_get shows the stored ids. With site, writes that site's localized data override, creating it transparently on first write. slug renames the term: on the default site this changes the term id (\"{taxonomy}::{slug}\") and moves the yaml file; on other sites it stores a localized slug override, which needs localizable: true on the blueprint's slug field (off by default; blueprints_get reports it). An update that changes nothing is a no-op. Terms have no draft state — changes are live immediately. Never send augmented data.")]
 class TermsUpdate extends Tool
 {
     use ComparesPatchData;
@@ -31,7 +31,7 @@ class TermsUpdate extends Tool
         return [
             'id' => $schema->string()->description('Term id: "{taxonomy}::{slug}", e.g. "tags::php".')->required(),
             'data' => $schema->object()->description('Raw field data to merge, keyed by blueprint field handle. A Replicator or Grid field also takes {"<set id>": {...}} to merge into single sets, or a list of [{"id": "<set id>"}, ...] with new sets where they go. A Bard, Markdown, text, or textarea field also takes {"find": "...", "replace": "..."} to change one piece of its text. May be empty when only changing the slug.')->required(),
-            'slug' => $schema->string()->description('New slug. On the default site this changes the term id; on other sites it stores a localized slug override.'),
+            'slug' => $schema->string()->description('New slug. On the default site this changes the term id; on other sites it stores a localized slug override, only when the blueprint marks slug localizable.'),
             'site' => $schema->string()->description("Site handle. Defaults to the default site. Writes that site's data override."),
         ];
     }
@@ -103,8 +103,13 @@ class TermsUpdate extends Tool
 
         $patch = $this->mergeSetPatches($blueprint, $patch, $effective);
 
-        $newSlug = $this->resolveSlug($validated['slug'] ?? null);
+        $slug = $validated['slug'] ?? null;
+        $newSlug = $slug === $localized->slug() ? $slug : $this->resolveSlug($slug);
         $slugChanged = $newSlug !== null && $newSlug !== $localized->slug();
+
+        if ($slugChanged && $localized->hasOrigin() && $newSlug !== $term->slug() && ! $blueprint->field('slug')?->isLocalizable()) {
+            throw new ToolException("slug is not localizable in blueprint '{$blueprint->handle()}', so the Control Panel locks it in site '{$site}' and a save there can drop a slug of its own — omit slug to update the other fields, pass '{$term->slug()}' to use the slug of site '{$defaultSite}', or rename the term in site '{$defaultSite}'; to give each site its own slug, set localizable: true on the slug field in that blueprint");
+        }
 
         if ($slugChanged && Validator::make(['slug' => $newSlug], ['slug' => [new UniqueTermValue($taxonomyHandle, $term->id(), $site)]])->fails()) {
             throw new ToolException("term '{$newSlug}' already exists in taxonomy '{$taxonomyHandle}' — pick another slug");

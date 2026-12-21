@@ -82,6 +82,8 @@ class TermsCreate extends Tool
 
         $blueprint = $taxonomy->termBlueprint();
 
+        $this->rejectPreviewObjects($data, 'terms_get', mergesSets: false);
+
         if (array_key_exists('slug', $data)) {
             throw new ToolException('pass slug as a top-level parameter, not inside data');
         }
