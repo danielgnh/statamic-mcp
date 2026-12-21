@@ -98,6 +98,8 @@ class EntriesCreate extends Tool
             ? null
             : $this->resolveParent($validated['parent'], $tree ?? throw $this->cannotNest($collection));
 
+        $this->rejectPreviewObjects($data, 'entries_get', mergesSets: false);
+
         $this->rejectAmbiguousDataKeys($data, $collection->dated());
 
         $date = $this->resolveDate($validated['date'] ?? null, $collection);

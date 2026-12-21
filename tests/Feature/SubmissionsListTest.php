@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Danielgnh\StatamicMcp\Server;
 use Danielgnh\StatamicMcp\Tests\Support\Fixtures;
 use Danielgnh\StatamicMcp\Tools\SubmissionsList;
+use Statamic\Facades\Form;
 
 it('lists submissions newest first with their full data', function () {
     Fixtures::site();
@@ -18,12 +19,50 @@ it('lists submissions newest first with their full data', function () {
         ->assertOk()
         ->assertSee('"form":"contact","total":2,"page":1,"per_page":25,"next_page":null')
         ->assertSee(sprintf(
-            '"submissions":[{"id":"%s","date":"2026-09-24T15:30:00+00:00","data":{"name":"Grace","email":"grace@example.com","message":"Question about pricing","newsletter":false}},{"id":"%s","date":"2026-09-20T09:00:00+00:00","data":{"name":"Ada","email":"ada@example.com","message":"Hello","newsletter":true}}]',
+            '"submissions":[{"id":"%s","date":"2026-09-24T15:30:00+00:00",%s"data":{"name":"Grace","email":"grace@example.com","message":"Question about pricing","newsletter":false}},{"id":"%s","date":"2026-09-20T09:00:00+00:00",%s"data":{"name":"Ada","email":"ada@example.com","message":"Hello","newsletter":true}}]',
             $newer,
+            Fixtures::submissionStatusAndSite(),
             $older,
+            Fixtures::submissionStatusAndSite(),
         ))
         ->assertSee('"cp_url":"http://localhost/cp/forms/contact"');
 });
+
+it('labels spam and unfinished submissions, so they are not taken for real ones', function () {
+    Fixtures::site();
+    Fixtures::form();
+
+    $form = Form::find('contact');
+
+    $real = Fixtures::submission('contact', ['name' => 'Ada'], '2026-09-20 09:00:00');
+    $spam = Fixtures::submission('contact', ['name' => 'Bot'], '2026-09-21 09:00:00');
+    $form->submission($spam)->markAsSpam()->save();
+    $partial = Fixtures::submission('contact', ['name' => 'Grace'], '2026-09-22 09:00:00');
+    $form->submission($partial)->asPartial()->save();
+
+    Server::actingAs(Fixtures::makeUser('view contact form submissions'))
+        ->tool(SubmissionsList::class, ['form' => 'contact'])
+        ->assertOk()
+        ->assertSee('"total":3')
+        ->assertSee(sprintf('{"id":"%s","date":"2026-09-22T09:00:00+00:00","status":"partial","site":"en","data":{"name":"Grace"}}', $partial))
+        ->assertSee(sprintf('{"id":"%s","date":"2026-09-21T09:00:00+00:00","status":"spam","site":"en","data":{"name":"Bot"}}', $spam))
+        ->assertSee(sprintf('{"id":"%s","date":"2026-09-20T09:00:00+00:00","status":"finalized","site":"en","data":{"name":"Ada"}}', $real));
+})->skip(fn () => ! Fixtures::submissionsHaveStatus(), 'Statamic stores no submission status before 6.44');
+
+it('names the site each submission came from, and the default site when none was stored', function () {
+    Fixtures::multisite();
+    Fixtures::form();
+
+    $stored = Fixtures::submission('contact', ['name' => 'Ada'], '2026-09-20 09:00:00');
+    $german = Fixtures::submission('contact', ['name' => 'Grace'], '2026-09-21 09:00:00');
+    Form::find('contact')->submission($german)->site('de')->save();
+
+    Server::actingAs(Fixtures::makeUser('view contact form submissions'))
+        ->tool(SubmissionsList::class, ['form' => 'contact'])
+        ->assertOk()
+        ->assertSee(sprintf('{"id":"%s","date":"2026-09-21T09:00:00+00:00","status":"finalized","site":"de","data":{"name":"Grace"}}', $german))
+        ->assertSee(sprintf('{"id":"%s","date":"2026-09-20T09:00:00+00:00","status":"finalized","site":"en","data":{"name":"Ada"}}', $stored));
+})->skip(fn () => ! Fixtures::submissionsHaveStatus(), 'Statamic stores no submission site before 6.44');
 
 it('returns an empty page for a form without submissions', function () {
     Fixtures::site();
