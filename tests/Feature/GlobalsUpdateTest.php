@@ -374,6 +374,28 @@ it('merges into one set of a replicator variable by id', function () {
         ->assertHasErrors(["no set with id 'nope0000' in footer_blocks — existing sets: link0001 (links), link0002 (links)"]);
 });
 
+it('refuses a list that names rows sharing an id by that id alone, instead of emptying them', function () {
+    Fixtures::site();
+    Fixtures::settings();
+
+    Blueprint::makeFromFields([
+        'site_name' => ['type' => 'text'],
+        'facts' => ['type' => 'grid', 'fields' => [['handle' => 'label', 'field' => ['type' => 'text']]]],
+    ])->setHandle('settings')->setNamespace('globals')->save();
+
+    $rows = [['id' => 'dupe0001', 'label' => 'Rooms'], ['id' => 'dupe0001', 'label' => 'Baths'], ['id' => 'row00003', 'label' => 'Garage']];
+
+    GlobalSet::findByHandle('settings')->in('en')->data(['site_name' => 'Acme', 'facts' => $rows])->save();
+
+    Server::actingAs(Fixtures::makeUser('edit settings globals'))
+        ->tool(GlobalsUpdate::class, ['handle' => 'settings', 'data' => ['facts' => [['id' => 'row00003'], ['id' => 'dupe0001'], ['id' => 'dupe0001']]]])
+        ->assertHasErrors(["id 'dupe0001' is shared by 2 rows in facts"]);
+
+    Stache::clear();
+
+    expect(GlobalSet::findByHandle('settings')->in('en')->get('facts'))->toBe($rows);
+});
+
 it('refuses a by-id patch on a set without a blueprint instead of storing it as is', function () {
     Fixtures::site();
 

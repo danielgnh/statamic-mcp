@@ -44,6 +44,13 @@ explicitly. [UPGRADE.md](UPGRADE.md) covers the steps an upgrade needs.
   Statamic 6.35, deleting an entry deletes its revisions and working copy with
   it, so an agent could promise a copy to restore from that is gone. The
   description now says they go with the entry.
+- **Reordering by id no longer empties rows that share an id.** When stored
+  Grid rows or Replicator sets had the same id, as after copying a block in
+  the YAML, a list that named them by id alone, or with only some of their
+  fields, saved them without the rest and reported success. `entries_update`,
+  `terms_update` and `globals_update` now refuse a changed item with a shared
+  id and say how to repair the field: send those rows complete and without
+  their id, and each gets its own.
 
 ## [1.4.0] - 2026-12-16
 
