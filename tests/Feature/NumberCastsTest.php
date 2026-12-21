@@ -152,7 +152,7 @@ it('refuses such a value nested in a set, row, group, or Bard set, naming it by 
     'a Bard set in a whole document' => [['body' => [['type' => 'set', 'attrs' => ['id' => 'stat0001', 'values' => ['type' => 'stat', 'value' => '1,200']]]]], 'body.stat0001.value takes a whole number'],
 ]);
 
-it('takes a stored value sent back unchanged, because sets travel as whole lists', function () {
+it('does not refuse a stored non-number sent back unchanged, though it is cast as in the Control Panel form', function () {
     Fixtures::site();
     inventory();
 
@@ -169,7 +169,9 @@ it('takes a stored value sent back unchanged, because sets travel as whole lists
         ]])
         ->assertOk();
 
-    expect(storedItem($item->id())['title'])->toBe('Hex bolt');
+    expect(storedItem($item->id()))
+        ->title->toBe('Hex bolt')
+        ->stock->toBe(0);
 });
 
 it('refuses a value that is not a number in a localization', function () {
