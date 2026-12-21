@@ -5,7 +5,8 @@
 If agents translate term slugs on a multisite, turn on **Localizable** for the
 slug field in the blueprint of each of those taxonomies (`localizable: true` in
 the blueprint file). Statamic leaves it off by default, and `terms_update` now
-refuses a new slug on every site but the taxonomy's first while it is off.
+refuses a slug of its own on every site but the taxonomy's first while it is
+off.
 
 Do this before anyone saves such a term in the Control Panel: since Statamic
 6.43 that save removes a translated slug stored earlier, and the live URL

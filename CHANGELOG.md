@@ -11,8 +11,9 @@ explicitly. [UPGRADE.md](UPGRADE.md) covers the steps an upgrade needs.
 ### Fixed
 
 - **`terms_update` no longer stores a translated slug the Control Panel drops.**
-  On a site other than the taxonomy's first one, a new `slug` is refused unless
-  the blueprint's slug field is `localizable: true`. Statamic leaves that off by
+  On a site other than the taxonomy's first one, a `slug` that differs from the
+  first site's is refused unless the blueprint's slug field is
+  `localizable: true`. Statamic leaves that off by
   default, and since 6.43 a Control Panel save then removed the slug and changed
   the live URL back. Terms that already have such a slug can still be updated.
   See [UPGRADE.md](UPGRADE.md) to keep translated term slugs.
