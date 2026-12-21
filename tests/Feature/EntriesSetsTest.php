@@ -6,6 +6,7 @@ use Danielgnh\StatamicMcp\Tools\EntriesCreate;
 use Danielgnh\StatamicMcp\Tools\EntriesGet;
 use Danielgnh\StatamicMcp\Tools\EntriesLocalize;
 use Danielgnh\StatamicMcp\Tools\EntriesUpdate;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
@@ -60,6 +61,7 @@ function makeSectionsCollection(): void
                     ['handle' => 'heading', 'field' => ['type' => 'text']],
                     ['handle' => 'items', 'field' => ['type' => 'grid', 'fields' => [
                         ['handle' => 'title', 'field' => ['type' => 'text']],
+                        ['handle' => 'text', 'field' => ['type' => 'text']],
                     ]]],
                 ]],
                 'quote' => ['fields' => [
@@ -765,6 +767,92 @@ it('refuses a bare id the field does not store and a set listed twice, and takes
         ->assertSee('"added":{"page_builder":["brandnew"]}');
 
     expect(array_column(Entry::find($entry->id())->get('page_builder'), 'id'))->toBe(['hero0001', 'brandnew']);
+});
+
+it('refuses a list item that leaves out what the rows sharing its id store, instead of emptying them', function (array $items) {
+    Fixtures::site();
+    makeSectionsCollection();
+
+    $blocks = sectionBlocks();
+    $blocks[1]['items'] = [
+        ['id' => 'dupe0001', 'title' => 'Buy', 'text' => 'Homes'],
+        ['id' => 'dupe0001', 'title' => 'Sell', 'text' => 'Land'],
+        ['id' => 'item0003', 'title' => 'Rent', 'text' => 'Flats'],
+    ];
+
+    $entry = tap(Entry::make()->collection('sections')->slug('home')->data(['title' => 'Home', 'blocks' => $blocks]))->save();
+
+    Server::actingAs(Fixtures::makeUser('edit sections entries'))
+        ->tool(EntriesUpdate::class, ['id' => $entry->id(), 'data' => ['blocks' => ['card0001' => ['items' => $items]]]])
+        ->assertHasErrors(["id 'dupe0001' is shared by 2 rows in blocks.card0001.items — fetch or send the whole field, with those rows complete and without their id"]);
+
+    expect(Entry::find($entry->id())->get('blocks'))->toBe($blocks);
+})->with([
+    'ids alone, in a new order' => [[['id' => 'item0003'], ['id' => 'dupe0001'], ['id' => 'dupe0001']]],
+    'the shared id once' => [[['id' => 'dupe0001'], ['id' => 'item0003']]],
+    'one field of a row' => [[['id' => 'dupe0001', 'title' => 'Buy now'], ['id' => 'dupe0001', 'title' => 'Sell now'], ['id' => 'item0003']]],
+]);
+
+it('refuses a list item that leaves out what the sets sharing its id store, with and without a type', function (array $item) {
+    Fixtures::site();
+
+    $sets = [[...textBlock('dupe0001', 'A'), 'enabled' => true], [...textBlock('dupe0001', 'B'), 'enabled' => false], textBlock('text0003', 'C')];
+    $entry = makePageWithBlocks(['page_builder' => $sets]);
+
+    Server::actingAs(Fixtures::makeUser('edit landing entries'))
+        ->tool(EntriesUpdate::class, ['id' => $entry->id(), 'data' => ['page_builder' => [['id' => 'text0003'], $item, $item]]])
+        ->assertHasErrors(["id 'dupe0001' is shared by 2 sets in page_builder — fetch or send the whole field, with those sets complete and without their id"]);
+
+    expect(Entry::find($entry->id())->get('page_builder'))->toBe($sets);
+})->with([
+    'the id alone' => [['id' => 'dupe0001']],
+    'the id and type' => [['id' => 'dupe0001', 'type' => 'section_text_block']],
+    'a hidden set that would show again' => [['id' => 'dupe0001', 'type' => 'section_text_block', 'text' => 'B']],
+]);
+
+it('gives rows and sets that share an id their own when they come back complete, with the id or without it', function (bool $withId) {
+    Fixtures::site();
+
+    $sets = [textBlock('dupe0001', 'A'), textBlock('dupe0001', 'B'), textBlock('text0003', 'C')];
+    $rows = [['id' => 'dupe0002', 'label' => 'Rooms'], ['id' => 'dupe0002', 'label' => 'Baths'], ['id' => 'row00003', 'label' => 'Garage']];
+    $entry = makePageWithBlocks(['page_builder' => $sets, 'facts' => $rows]);
+
+    $complete = fn (array $items): array => [$items[1], $items[0]];
+    $sent = fn (array $items): array => $withId ? $complete($items) : array_map(fn (array $item) => Arr::except($item, 'id'), $complete($items));
+
+    Server::actingAs(Fixtures::makeUser('edit landing entries'))
+        ->tool(EntriesUpdate::class, ['id' => $entry->id(), 'data' => [
+            'page_builder' => [['id' => 'text0003'], ...$sent($sets)],
+            'facts' => [['id' => 'row00003'], ...$sent($rows)],
+        ]])
+        ->assertOk();
+
+    $saved = Entry::find($entry->id());
+
+    expect(array_column($saved->get('page_builder'), 'text'))->toBe(['C', 'B', 'A'])
+        ->and(array_column($saved->get('facts'), 'label'))->toBe(['Garage', 'Baths', 'Rooms'])
+        ->and(uniqueSetIds($saved->get('page_builder')))->not->toContain('dupe0001')
+        ->and(uniqueSetIds($saved->get('facts')))->not->toContain('dupe0002');
+})->with(['with the id' => true, 'without the id' => false]);
+
+it('takes back sets that share an id when their type has no fields to leave out', function () {
+    Fixtures::site();
+
+    tap(Collection::make('sheets'))->save();
+
+    Blueprint::makeFromFields([
+        'title' => ['type' => 'text'],
+        'blocks' => ['type' => 'replicator', 'sets' => ['main' => ['sets' => ['divider' => ['fields' => []]]]]],
+    ])->setHandle('sheet')->setNamespace('collections.sheets')->save();
+
+    $divider = ['id' => 'dupe0001', 'type' => 'divider', 'enabled' => true];
+    $entry = tap(Entry::make()->collection('sheets')->slug('a')->data(['title' => 'A', 'blocks' => [$divider, $divider]]))->save();
+
+    Server::actingAs(Fixtures::makeUser('edit sheets entries'))
+        ->tool(EntriesUpdate::class, ['id' => $entry->id(), 'data' => ['blocks' => [$divider, $divider]]])
+        ->assertOk();
+
+    expect(uniqueSetIds(Entry::find($entry->id())->get('blocks')))->toHaveCount(2)->not->toContain('dupe0001');
 });
 
 it('takes back what a field already stores as the Control Panel does, stale keys and removed set types included, at every level', function () {

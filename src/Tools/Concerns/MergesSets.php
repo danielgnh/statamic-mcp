@@ -188,6 +188,10 @@ trait MergesSets
                 throw Sets::unknown($field, $sets, $id, $path);
             }
 
+            if (count($matches) > 1 && collect($matches)->every(fn (int $match) => array_diff_key($sets[$match], $item) !== [])) {
+                throw Sets::shared($field, $id, count($matches), $path);
+            }
+
             if (count($matches) !== 1) {
                 $new[] = $position;
 

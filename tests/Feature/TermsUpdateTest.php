@@ -438,6 +438,27 @@ it('merges into one set of a replicator field by id', function () {
     expect(array_column(Term::find('topics::alpha')->in('en')->get('blocks'), 'text'))->toBe(['First', 'Second, edited']);
 });
 
+it('refuses a list that names rows sharing an id by that id alone, instead of emptying them', function () {
+    Fixtures::site();
+
+    tap(Taxonomy::make('topics')->title('Topics'))->save();
+
+    Blueprint::makeFromFields([
+        'title' => ['type' => 'text', 'validate' => 'required'],
+        'facts' => ['type' => 'grid', 'fields' => [['handle' => 'label', 'field' => ['type' => 'text']]]],
+    ])->setHandle('topic')->setNamespace('taxonomies.topics')->save();
+
+    $rows = [['id' => 'dupe0001', 'label' => 'Rooms'], ['id' => 'dupe0001', 'label' => 'Baths'], ['id' => 'row00003', 'label' => 'Garage']];
+
+    Term::make()->taxonomy('topics')->slug('alpha')->data(['title' => 'Alpha', 'facts' => $rows])->save();
+
+    Server::actingAs(Fixtures::makeUser('edit topics terms'))
+        ->tool(TermsUpdate::class, ['id' => 'topics::alpha', 'data' => ['facts' => [['id' => 'row00003'], ['id' => 'dupe0001'], ['id' => 'dupe0001']]]])
+        ->assertHasErrors(["id 'dupe0001' is shared by 2 rows in facts"]);
+
+    expect(Term::find('topics::alpha')->in('en')->get('facts'))->toBe($rows);
+});
+
 it('merges into a set of a bard field by id', function () {
     Fixtures::site();
 

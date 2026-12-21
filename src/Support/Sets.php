@@ -181,7 +181,7 @@ class Sets
         $matches = $positions[$id] ?? [];
 
         if (count($matches) > 1) {
-            throw new ToolException(sprintf("id '%s' is shared by %d %ss in %s — fetch or send the whole field", $id, count($matches), $noun, $path));
+            throw self::shared($field, $id, count($matches), $path);
         }
 
         return $matches[0] ?? throw self::unknown($field, $sets, $id, $path);
@@ -205,6 +205,13 @@ class Sets
         }
 
         return $positions;
+    }
+
+    public static function shared(Field $field, string $id, int $count, string $path): ToolException
+    {
+        $noun = self::noun($field);
+
+        return new ToolException(sprintf("id '%s' is shared by %d %ss in %s — fetch or send the whole field, with those %ss complete and without their id", $id, $count, $noun, $path, $noun));
     }
 
     /**
