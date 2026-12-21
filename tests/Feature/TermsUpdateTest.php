@@ -14,13 +14,17 @@ use Statamic\Facades\Stache;
 use Statamic\Facades\Taxonomy;
 use Statamic\Facades\Term;
 
-function makeTopicsTaxonomy(): void
+/**
+ * @param  array<string, array<string, mixed>>  $fields
+ */
+function makeTopicsTaxonomy(array $fields = []): void
 {
     tap(Taxonomy::make('topics')->title('Topics'))->save();
 
     Blueprint::makeFromFields([
         'title' => ['type' => 'text', 'validate' => 'required'],
         'description' => ['type' => 'textarea'],
+        ...$fields,
     ])->setHandle('topic')->setNamespace('taxonomies.topics')->save();
 }
 
@@ -258,7 +262,7 @@ it('rewrites entry references to the renamed term', function () {
 
 it('stores a localized slug override on a non-default site without changing the id', function () {
     Fixtures::multisite();
-    makeTopicsTaxonomy();
+    makeTopicsTaxonomy(['slug' => ['type' => 'slug', 'localizable' => true]]);
     Taxonomy::findByHandle('topics')->sites(['en', 'de'])->save();
 
     Term::make()->taxonomy('topics')->slug('alpha')->data(['title' => 'Alpha'])->save();
@@ -276,9 +280,84 @@ it('stores a localized slug override on a non-default site without changing the 
         ->and($term->in('en')->slug())->toBe('alpha');
 });
 
-it('round-trips the terms_get bucket after a localized slug rename', function () {
+it('refuses a localized slug the Control Panel would drop on its next save', function (bool $hasBlueprintFile) {
+    Fixtures::multisite();
+
+    Taxonomy::make('topics')->title('Topics')->sites(['en', 'de'])->save();
+
+    if ($hasBlueprintFile) {
+        makeTopicsTaxonomy();
+        Taxonomy::findByHandle('topics')->sites(['en', 'de'])->save();
+    }
+
+    Term::make()->taxonomy('topics')->slug('alpha')->data(['title' => 'Alpha'])->save();
+
+    Server::actingAs(Fixtures::makeUser('edit topics terms', 'access de site'))
+        ->tool(TermsUpdate::class, ['id' => 'topics::alpha', 'data' => ['title' => 'Alpha DE'], 'slug' => 'alpha-de', 'site' => 'de'])
+        ->assertHasErrors([
+            "slug is not localizable in blueprint 'topic'",
+            'localizable: true',
+            "rename the term in site 'en'",
+            'omit slug',
+        ]);
+
+    expect(Term::find('topics::alpha')->in('de')->data()->all())->toBe([]);
+})->with(['a blueprint without a slug field' => true, 'no blueprint file' => false]);
+
+it('names the unlocalizable slug instead of suggesting another one when the slug is also taken', function () {
     Fixtures::multisite();
     makeTopicsTaxonomy();
+    Taxonomy::findByHandle('topics')->sites(['en', 'de'])->save();
+
+    Term::make()->taxonomy('topics')->slug('alpha')->data(['title' => 'Alpha'])->save();
+    Term::make()->taxonomy('topics')->slug('beta')->data(['title' => 'Beta'])->save();
+
+    Server::actingAs(Fixtures::makeUser('edit topics terms', 'access de site'))
+        ->tool(TermsUpdate::class, ['id' => 'topics::beta', 'data' => [], 'slug' => 'alpha', 'site' => 'de'])
+        ->assertHasErrors(["slug is not localizable in blueprint 'topic'"]);
+});
+
+it('still renames the term in the origin site when the slug is not localizable', function () {
+    Fixtures::multisite();
+    makeTopicsTaxonomy(['slug' => ['type' => 'slug', 'localizable' => false]]);
+    Taxonomy::findByHandle('topics')->sites(['de', 'en'])->save();
+
+    Term::make()->taxonomy('topics')->slug('alpha')->data(['title' => 'Alpha'])->save();
+
+    Server::actingAs(Fixtures::makeUser('edit topics terms', 'access de site'))
+        ->tool(TermsUpdate::class, ['id' => 'topics::alpha', 'data' => [], 'slug' => 'renamed', 'site' => 'de'])
+        ->assertOk()
+        ->assertSee('"id":"topics::renamed"');
+});
+
+it('keeps a term that already has a localized slug editable when the slug is not localizable', function () {
+    Fixtures::multisite();
+    makeTopicsTaxonomy();
+    Taxonomy::findByHandle('topics')->sites(['en', 'de'])->save();
+
+    $term = Term::make()->taxonomy('topics')->slug('alpha')->data(['title' => 'Alpha']);
+    $term->in('de')->data(['title' => 'Alpha DE', 'slug' => 'Alpha-DE']);
+    $term->save();
+
+    $user = Fixtures::makeUser('edit topics terms', 'access de site');
+
+    Server::actingAs($user)
+        ->tool(TermsUpdate::class, ['id' => 'topics::alpha', 'data' => [], 'slug' => 'Alpha-DE', 'site' => 'de'])
+        ->assertOk()
+        ->assertSee('no-op');
+
+    Server::actingAs($user)
+        ->tool(TermsUpdate::class, ['id' => 'topics::alpha', 'data' => ['description' => 'Neu', 'slug' => 'Alpha-DE'], 'slug' => 'Alpha-DE', 'site' => 'de'])
+        ->assertOk()
+        ->assertSee('"slug":"Alpha-DE"');
+
+    expect(Term::find('topics::alpha')->in('de')->data()->only(['title', 'slug', 'description'])->all())
+        ->toBe(['title' => 'Alpha DE', 'slug' => 'Alpha-DE', 'description' => 'Neu']);
+});
+
+it('round-trips the terms_get bucket after a localized slug rename', function () {
+    Fixtures::multisite();
+    makeTopicsTaxonomy(['slug' => ['type' => 'slug', 'localizable' => true]]);
     Taxonomy::findByHandle('topics')->sites(['en', 'de'])->save();
 
     Term::make()->taxonomy('topics')->slug('alpha')->data(['title' => 'Alpha'])->save();
@@ -528,7 +607,7 @@ it('refuses a localized slug another term has in that site, as the Control Panel
     Fixtures::multisite();
 
     Taxonomy::make('topics')->title('Topics')->sites(['en', 'de'])->save();
-    Blueprint::makeFromFields(['title' => ['type' => 'text']])->setHandle('topic')->setNamespace('taxonomies.topics')->save();
+    Blueprint::makeFromFields(['title' => ['type' => 'text'], 'slug' => ['type' => 'slug', 'localizable' => true]])->setHandle('topic')->setNamespace('taxonomies.topics')->save();
 
     Term::make()->taxonomy('topics')->slug('alpha')->data(['title' => 'Alpha'])->save();
     Term::make()->taxonomy('topics')->slug('beta')->data(['title' => 'Beta'])->save();
@@ -556,7 +635,7 @@ it('allows a localized slug another term only has in another site, as the Contro
     Fixtures::multisite();
 
     Taxonomy::make('topics')->title('Topics')->sites(['en', 'de'])->save();
-    Blueprint::makeFromFields(['title' => ['type' => 'text']])->setHandle('topic')->setNamespace('taxonomies.topics')->save();
+    Blueprint::makeFromFields(['title' => ['type' => 'text'], 'slug' => ['type' => 'slug', 'localizable' => true]])->setHandle('topic')->setNamespace('taxonomies.topics')->save();
 
     Term::make()->taxonomy('topics')->slug('alpha')->data(['title' => 'Alpha'])->save();
     Term::make()->taxonomy('topics')->slug('beta')->data(['title' => 'Beta'])->save();

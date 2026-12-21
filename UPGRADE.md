@@ -1,5 +1,16 @@
 # Upgrading
 
+## From 1.4.0
+
+If agents translate term slugs on a multisite, turn on **Localizable** for the
+slug field in the blueprint of each of those taxonomies (`localizable: true` in
+the blueprint file). Statamic leaves it off by default, and `terms_update` now
+refuses a new slug on every site but the taxonomy's first while it is off.
+
+Do this before anyone saves such a term in the Control Panel: since Statamic
+6.43 that save removes a translated slug stored earlier, and the live URL
+changes with it.
+
 ## From 1.2 to 1.3
 
 1.3.0 adds no config keys or migrations. It needs `laravel/mcp` 1.3 or newer,
