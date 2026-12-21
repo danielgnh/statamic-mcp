@@ -19,9 +19,11 @@ use Statamic\Fields\Field;
 use Statamic\Fields\Fields;
 use Statamic\Fieldtypes\Assets\Assets;
 use Statamic\Fieldtypes\Bard;
+use Statamic\Fieldtypes\Floatval;
 use Statamic\Fieldtypes\Grid;
 use Statamic\Fieldtypes\Group;
 use Statamic\Fieldtypes\Icon;
+use Statamic\Fieldtypes\Integer;
 use Statamic\Fieldtypes\Replicator;
 use Statamic\Support\Arr;
 use Throwable;
@@ -238,6 +240,14 @@ trait ValidatesBlueprintData
 
         if ($fieldtype instanceof Group) {
             return $this->invalidGroup($fieldtype, $value, $path, $stored);
+        }
+
+        if ($fieldtype instanceof Integer && filter_var($value, FILTER_VALIDATE_INT) === false) {
+            return ["{$path} takes a whole number without separators or units, such as 1200 — send null to clear it"];
+        }
+
+        if ($fieldtype instanceof Floatval && (! is_numeric($value) || is_infinite((float) $value))) {
+            return ["{$path} takes a number with a point for decimals and no other separators or units, such as 1200.5 — send null to clear it"];
         }
 
         if ($fieldtype instanceof Assets) {

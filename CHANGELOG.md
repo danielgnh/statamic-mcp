@@ -10,6 +10,12 @@ explicitly. [UPGRADE.md](UPGRADE.md) covers the steps an upgrade needs.
 
 ### Fixed
 
+- **A number written with separators or units is refused, not cut off.** The
+  write tools cast Integer and Float fields before validating them, so
+  `"450.000"` was saved as `450`, `"1,200"` as `1` and `"€ 450"` as `0`, each
+  with a success answer. They now refuse what the Control Panel refuses,
+  inside sets, Grid rows and Groups too, and name the field. A blank string,
+  which was saved as `0`, is refused as well; `null` clears the field.
 - **`entries_create` and `terms_create` refuse the previews `entries_get` and
   `terms_get` return for long fields.** An agent that copied an entry or a term
   by sending its data to the create tool stored the preview object in place of
